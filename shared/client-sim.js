@@ -37,7 +37,9 @@ export function createState() {
     max: { fuel: G.FUEL_MAX, shield: G.SHIELD_MAX, ammo: G.AMMO_MAX }, // effectieve maxima
     landmarks: [], // herkenningspunten in dorpen: {kind, x, y}
     roads: [], // middellijnen van de wegen (weergave): {p: [[x, y], ...], w: breedte, c: klasse}
-    bridges: [], // bruggen (weergave): {a, z: middellijn, w: breedte, ice, runs: [[cel, aantal], ...]}
+    bridges: [], // bruggen (weergave): {a, z: middellijn, w: breedte, ice, runs: [[cel, aantal], ...], kind?}
+    spoor: null, // spoordijk (weergave): {paths: [[[x,y],...]], width}
+    rows: null, // huizenrijen: [{parts: [vegId,...], origins: [[x,y],...], versions, edgeVariants, axis, partSize}]
     message: null, // melding van de server voor in het menu
     smokes: [], // rookvlekken die het zicht blokkeren: {x, y, r, until}
     depots: [], // brandstofdepots: [x, y, vol]
@@ -61,6 +63,10 @@ export function createState() {
     input: { dx: 0, dy: 0, fire: 0 },
     inputSeq: 0, // volgnummer van de laatst verstuurde invoer
     pred: null, // voorspelling van je eigen tank
+    campaign: null, // campagne-snapshot: {maps, cur, scores, history, tb}
+    campaignOn: false, // campagne-toggle in de lobby
+    campaignMaps: null, // geselecteerde campagnemaps (null = standaard)
+    roundShift: 0, // campagne-weerversnelling
   };
 }
 
@@ -97,6 +103,8 @@ export function applyInit(state, msg, hooks = {}, now = 0) {
   state.landmarks = msg.lm || [];
   state.roads = msg.rd || [];
   state.bridges = msg.br || [];
+  state.spoor = msg.spoor || null;
+  state.rows = msg.rows || null;
   applyHz(state, msg.hz);
   const n = G.W * G.H;
   const decode = (b64) => G.rleDecode(G.fromBase64(b64), n);
@@ -108,6 +116,8 @@ export function applyInit(state, msg, hooks = {}, now = 0) {
     map: state.map, terrain: state.terrain, track: state.track,
     veg: decode16(msg.veg), vegHp: Uint8Array.from(msg.vh), scar: decode(msg.scar),
     ice: msg.ice ? G.rleDecode(G.fromBase64(msg.ice), G.ICE_BW * G.ICE_BH) : new Uint8Array(G.ICE_BW * G.ICE_BH),
+    rows: msg.rows || null,
+    buildingNames: msg.bn || null,
   };
   G.indexVeg(state.world);
   state.rules = G.MAPS[state.mapId] || {};
@@ -127,6 +137,10 @@ export function applyInit(state, msg, hooks = {}, now = 0) {
   state.lightStep = msg.la ?? null;
   state.fogOff = !!msg.mf;
   state.forcedStorm = msg.fs ?? null;
+  state.campaign = msg.cp ?? null;
+  state.campaignOn = !!msg.co;
+  state.campaignMaps = msg.cm ?? null;
+  state.roundShift = msg.rs ?? 0;
   state.speedPct = msg.sp ?? G.SPEED.start;
   state.world.speedMul = G.speedMul(state.speedPct);
   updateWeather(state);
@@ -227,10 +241,12 @@ const ON = {
   nm(state, e) { state.names.set(e.i, e.name); }, // speler verandert van naam
   r(state, e, c) { // ronde voorbij {n, w: winnaar, left: ticks pauze}
     Object.assign(state.game, { phase: 'pause', rw: e.w, until: c.tick + e.left });
+    if (e.cp) state.campaign = e.cp;
     state.bullets.clear();
   },
-  g(state, e, c) { // spel gewonnen {w, left}
+  g(state, e, c) { // spel gewonnen of campagnemap klaar {w, left}
     Object.assign(state.game, { phase: 'over', w: e.w, until: c.tick + e.left });
+    if (e.cp) state.campaign = e.cp;
     state.bullets.clear();
   },
   n(state, e, c) { // nieuwe ronde (of start vanuit de wachtkamer): iedereen in zijn basis
@@ -238,6 +254,7 @@ const ON = {
     if (e.m0 !== undefined) state.mapTick = e.m0; // spel gestart: storm- en weerklok beginnen nu
     if (e.r0 !== undefined) state.roundTick = e.r0;
     if (e.sp !== undefined) state.scorePlayers = e.sp; // telwijze van dit spel
+    if (e.cp) state.campaign = e.cp;
     c.newRound = true;
   },
   hz(state, e) { applyHz(state, e.hz); }, // spel gestart vanuit de wachtkamer: brug, munitiedepot e.d.
@@ -439,7 +456,7 @@ export function updateRenderPositions(state, now) {
 export const refreshWeather = (state) => updateWeather(state); // voor de tests
 function updateWeather(state) {
   const lobby = state.game.phase === 'lobby';
-  state.weather = lobby ? Weather.weatherAt(null, 1, 0, 0) : Weather.weatherAtTick(state.rules, state.game.round, state.tick, state.mapTick, state.roundTick, state.weatherScale, state.settings?.stormFreq ?? 1);
+  state.weather = lobby ? Weather.weatherAt(null, 1, 0, 0) : Weather.weatherAtTick(state.rules, state.game.round, state.tick, state.mapTick, state.roundTick, state.weatherScale, state.settings?.stormFreq ?? 1, state.roundShift || 0);
   // geforceerde storm (O-toets): stormeffecten mergen zolang actief
   const fs = state.forcedStorm;
   if (fs && state.tick < fs.end) {

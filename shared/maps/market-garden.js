@@ -1,7 +1,7 @@
 // 1944 · Market Garden — Arnhem. Velden: zie maps/index.js.
 
 export default { // §10.7
-  name: 'Arnhem 1944', style: 'zomer', header: 'MARKET GARDEN — ARNHEM · SEPTEMBER 1944',
+  name: 'Arnhem 1944', style: 'zomer', hidden: true, header: 'MARKET GARDEN — ARNHEM · SEPTEMBER 1944',
   tanks: { A: 'comet', B: 'panther' },
   desc: {
     setting: 'September 1944. Operatie Market Garden: een gewaagde luchtlanding om de brug bij Arnhem te veroveren — "a bridge too far".',

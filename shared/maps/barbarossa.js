@@ -30,6 +30,7 @@ export default { // §10.2
     { type: 'road', from: [0, 0.35], to: [1, 0.35], width: 2 },
     { type: 'road', from: [0, 0.7], to: [1, 0.7], width: 2 },
   ],
+  campaignRoundShift: 1, // campagne: modderseizoen al in ronde 2 i.p.v. 3
   look: { grade: { saturation: -0.05, tint: '#ffe6b8', tintStrength: 0.12 }, noise: { strength: 0.1 }, weather: 'dust', amount: 6 },
   tunnelColor: '#3e3022',
   weather: [

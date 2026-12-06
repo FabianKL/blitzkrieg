@@ -58,6 +58,8 @@ import { createPlantView } from '/view/plants-view.js';
 import { createEffectView } from '/view/effects-view.js';
 import { createTankView } from '/view/tanks-view.js';
 import { createWeatherView } from '/view/weather-view.js';
+import { createSpoorView } from '/view/spoor-view.js';
+import { createRowsView } from '/view/rows-view.js';
 import { report as assetReport, loadManifest, loadImage, has } from '/assets.js';
 import { TEX, textureOf, drawnTexture, tintOf, createTileSprites, createParticles, createLabel, spritePool } from '/pixi-scene.js';
 import * as audio from '/audio.js';
@@ -416,6 +418,9 @@ export function startWorld(style, game) {
     pal = makePalette(game.rules);
     makeBridgeMask();
     applyLook(lookFor(game.rules));
+    const mapTracer = game.rules?.tracer || style.tracer;
+    tracerTex = buildTracer(mapTracer);
+    tracers.setTexture(tracerTex);
     view.colors = pal.hex;
     objects = null; // eerst kijken of er sprites zijn (objectView), anders de getekende objecten
     crackCache.clear();
@@ -426,6 +431,7 @@ export function startWorld(style, game) {
     bases = findBases(map);
     style.onMap?.(map);
     gpu.load({ pal, look, fields, rockField, bases });
+    spoorView.load(look);
     bridgeView.load(look);
     side.loadMap();
     objTiles.use(null);
@@ -439,6 +445,7 @@ export function startWorld(style, game) {
     buildBases();
     loadBaseKit(game.rules?.style || 'zomer').then((kit) => { if (alive && game.map === map && kit) { baseKit = kit; buildBases(); } });
     buildingView.load(look, gpu);
+    rowsView.load(look);
     clearTankTextures();
     side.buildLegend();
   }
@@ -556,7 +563,16 @@ export function startWorld(style, game) {
     layer: L.objects.addChildAt(new Container(), 0), shadows: L.shadows.addChild(new Container()),
     game, particles, shadowColor: SHADOW.color,
   });
-  // Bruggen als sprites (view/bridges-view.js), onder alles in de objectlaag
+  const rowsView = createRowsView({
+    layer: L.objects.addChildAt(new Container(), 0), shadows: L.shadows.addChild(new Container()),
+    game, particles, shadowColor: SHADOW.color,
+  });
+  // Spoordijk als getegelde strook (view/spoor-view.js), helemaal onder in de objectlaag
+  const spoorView = createSpoorView({
+    layer: L.objects.addChildAt(new Container(), 0), shadowLayer: L.shadows.addChildAt(new Container(), 0),
+    game, shadowColor: SHADOW.color,
+  });
+  // Bruggen als sprites (view/bridges-view.js), onder alles in de objectlaag (boven de spoordijk)
   const bridgeView = createBridgeView({
     layer: L.objects.addChildAt(new Container(), 0), shadowLayer: L.shadows.addChildAt(new Container(), 0),
     game, particles, shadowColor: SHADOW.color,
@@ -695,7 +711,9 @@ export function startWorld(style, game) {
     filterKey = '';
     shadowBlur.strength = look.light.blur * (devicePixelRatio || 1);
     gpu.setLook(look);
+    spoorView.setLook(look);
     bridgeView.setLook(look);
+    rowsView.setLook(look);
     visionKey = '';
   }
 
@@ -744,13 +762,18 @@ export function startWorld(style, game) {
   // de letters op de bases hebben een webfont: opnieuw tekenen zodra dat geladen is
   document.fonts?.ready.then(() => { if (alive && game.map) buildBases(); });
 
-  // Kogel als lichtspoor met een felle kop
-  const [tracerTail, tracerHead] = style.tracer || ['rgba(255, 170, 60, 0)', 'rgba(255, 220, 130, 1)'];
-  const tracerTex = drawnTexture(64, 4, (g) => {
-    const l = g.createLinearGradient(0, 0, 64, 0);
-    l.addColorStop(0, tracerTail); l.addColorStop(1, tracerHead);
-    g.fillStyle = l; g.fillRect(0, 0, 64, 4);
-  });
+  // Kogel als lichtspoor met een felle kop; de kaart kan de kleur overschrijven (rules.tracer)
+  let curTracerTint;
+  function buildTracer(src) {
+    const [tail, head, tint] = src || ['rgba(255, 170, 60, 0)', 'rgba(255, 220, 130, 1)'];
+    curTracerTint = tint;
+    return drawnTexture(64, 4, (g) => {
+      const l = g.createLinearGradient(0, 0, 64, 0);
+      l.addColorStop(0, tail); l.addColorStop(1, head);
+      g.fillStyle = l; g.fillRect(0, 0, 64, 4);
+    });
+  }
+  let tracerTex = buildTracer(style.tracer);
   const tracers = spritePool(bulletLayer, tracerTex, (s) => s.anchor.set(1, 0.5)), heads = spritePool(bulletLayer, TEX.disc);
   // Kogels van anderen pas als ze scherp in je zichtveld zijn (§9); je eigen altijd
   function drawBullets(cam) {
@@ -763,7 +786,7 @@ export function startWorld(style, game) {
       t.position.set(hx, hy); t.rotation = Math.atan2(dy, dx);
       t.scale.set((b.trail * Math.hypot(dx, dy)) / 64, 0.45 / 4);
       const h = heads.next();
-      h.tint = 0xfff4cc; h.position.set(hx, hy); h.width = h.height = 0.66;
+      h.tint = curTracerTint || 0xfff4cc; h.position.set(hx, hy); h.width = h.height = 0.66;
     }
     tracers.end(); heads.end();
   }
@@ -826,6 +849,7 @@ export function startWorld(style, game) {
     bridgeView.update();
     objectView.update(cam);
     buildingView.update(seesSharp);
+    rowsView.update(seesSharp);
     fx.update(now);
     objTiles.sync(cam);
 
@@ -1469,6 +1493,8 @@ export function startWorld(style, game) {
       gpu.destroy();
       objectView.destroy();
       buildingView.destroy();
+      rowsView.destroy();
+      spoorView.destroy();
       if (window.blitzView === view) delete window.blitzView;
     },
   };

@@ -30,6 +30,7 @@ export default { // §10.5
     { type: 'ridge', from: [0.55, 0.92], to: [0.95, 0.7], width: 1.5, openings: 2, wiggle: 0.5 },
   ],
   meter: { type: 'temp', label: 'Motortemperatuur', danger: 100, color: '#e0603a', base: -20, fast: 4, idle: -6, fastAbove: 0.8, coolTo: 50, hotSlow: 0.4 },
+  campaignRoundShift: 1, // campagne: onweer al in ronde 2 i.p.v. 3
   look: { grade: { saturation: 0.05, tint: '#ffe8c0', tintStrength: 0.1 }, noise: { strength: 0.08 } },
   tunnelColor: '#2e2418',
   weather: [

@@ -53,6 +53,7 @@ export default { // §10.9
       strikeRadius: 2, craters: true,
     },
   },
+  campaignRoundShift: 1, // campagne: dageraad al in ronde 2 i.p.v. 3
   look: { grade: { saturation: -0.15, brightness: 0.92, tint: '#c8d0e8', tintStrength: 0.12 }, vignette: 0.32, bridge: { kind: 'staal' } },
   tunnelColor: '#1a1410',
   weather: [

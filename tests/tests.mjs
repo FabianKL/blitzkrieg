@@ -4,7 +4,7 @@ import { checkGeneratedMap } from './gen-checks.mjs';
 import * as V from '../shared/vision.js';
 import * as Wx from '../shared/weather.js';
 import * as Hz from '../server/hazards.js';
-import { mapTests } from './maps.mjs';
+import { mapTests, fakeRoom as fakeRoomFromMaps } from './maps.mjs';
 import { acceptanceTest } from './acceptance.mjs';
 import { TANKS } from '../shared/config.js';
 import { fingerprints, expectedFingerprints } from './fingerprint.mjs';
@@ -113,11 +113,13 @@ function fireTest(w, from, d, dig, tanks = []) {
 
 // Nagebootst potje voor de gevaren (server/hazards.js draait anders op de server)
 function fakeRoom(id, size = 'middel') {
+  const cfg = G.MAPS[id];
+  if (cfg.fixedMap) return fakeRoomFromMaps(id);
   const { w, h } = G.sizeDims(size);
   G.setMapSize(w, h);
-  const world = G.generateMap(4242, G.MAPS[id], G.MAP_SIZES[size].maxPlayers);
+  const world = G.generateMap(4242, cfg, G.MAP_SIZES[size].maxPlayers);
   const tank = { id: 0, alive: true, x: world.bases[0].x, y: world.bases[0].y, dir: 0, shield: G.SHIELD_MAX, fuel: 10 };
-  return { rules: G.MAPS[id], world, size, tick: 0, tanks: [tank, null, null, null], hz: {} };
+  return { rules: cfg, world, size, tick: 0, tanks: [tank, null, null, null], hz: {} };
 }
 
 export const tests = [
@@ -800,8 +802,9 @@ export const tests = [
       for (const id of MAP_IDS) {
         const cfg = G.MAPS[id];
         const sum = { cls: new Array(G.CLASS_NAMES.length).fill(0), water: 0, veg: 0, n: 0 };
-        for (let seed = 1; seed <= 20; seed++) {
-          const w = G.generateMap(seed * 104729, cfg);
+        const seeds = cfg.fixedMap ? [1] : Array.from({ length: 20 }, (_, i) => (i + 1) * 104729);
+        for (const seed of seeds) {
+          const w = cfg.fixedMap ? fakeRoomFromMaps(id).world : G.generateMap(seed, cfg);
           for (let i = 0; i < w.map.length; i++) {
             if (w.map[i] === G.DIRT || w.map[i] === G.EMPTY) sum.cls[w.terrain[i]]++;
             if (w.map[i] === G.WATER) sum.water++;
@@ -809,11 +812,12 @@ export const tests = [
           for (let k = 0; k < w.vegHp.length; k++) {
             if (!w.vegCells[k].length) continue;
             if (w.map[w.vegCells[k][0]] === G.BUILDING) { // gebouw
-              check(w.vegHp[k] === G.BUILDING_HP, `${id}: gebouw met ${w.vegHp[k]} levens, verwacht ${G.BUILDING_HP}`);
+              const expectHp = cfg.fixedMap ? undefined : G.BUILDING_HP; // vaste kaart: sommige gebouwen zijn onverwoestbaar
+              if (expectHp !== undefined) check(w.vegHp[k] === expectHp, `${id}: gebouw met ${w.vegHp[k]} levens, verwacht ${expectHp}`);
               sum.buildings = (sum.buildings || 0) + 1;
               continue;
             }
-            check(w.vegHp[k] === G.VEGETATION[cfg.vegetation.type].hp, `${id}: plant met ${w.vegHp[k]} levens, verwacht ${G.VEGETATION[cfg.vegetation.type].hp}`);
+            if (cfg.vegetation) check(w.vegHp[k] === G.VEGETATION[cfg.vegetation.type].hp, `${id}: plant met ${w.vegHp[k]} levens, verwacht ${G.VEGETATION[cfg.vegetation.type].hp}`);
             sum.veg++;
           }
           sum.n++;
@@ -824,11 +828,13 @@ export const tests = [
           check(named || sum.cls[i] === 0, `${id}: klasse ${name} komt voor maar staat niet in de configuratie`);
           check(!named || sum.cls[i] > 0, `${id}: klasse ${name} staat in de configuratie maar komt niet voor`);
         }
-        const wantWater = cfg.terrainPercent?.water || cfg.features?.some((f) => f.type === 'river' && !f.frozen);
-        check(!wantWater === !sum.water, `${id}: ${sum.water} watercellen, ${wantWater ? 'wel' : 'geen'} water verwacht`);
-        check(!cfg.vegetation === !sum.veg, `${id}: ${sum.veg} planten`);
-        const wantBuildings = cfg.terrainPercent?.building || cfg.features?.some((f) => f.type === 'village') || cfg.farms;
-        check(!wantBuildings === !sum.buildings, `${id}: ${sum.buildings || 0} gebouwen`);
+        if (!cfg.fixedMap) {
+          const wantWater = cfg.terrainPercent?.water || cfg.features?.some((f) => f.type === 'river' && !f.frozen);
+          check(!wantWater === !sum.water, `${id}: ${sum.water} watercellen, ${wantWater ? 'wel' : 'geen'} water verwacht`);
+          check(!cfg.vegetation === !sum.veg, `${id}: ${sum.veg} planten`);
+          const wantBuildings = cfg.terrainPercent?.building || cfg.features?.some((f) => f.type === 'village') || cfg.farms;
+          check(!wantBuildings === !sum.buildings, `${id}: ${sum.buildings || 0} gebouwen`);
+        }
         out.push(`${id}: ${(sum.water / sum.n) | 0} water, ${(sum.veg / sum.n) | 0} planten`);
       }
       return out.join('; ');

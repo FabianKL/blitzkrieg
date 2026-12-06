@@ -55,8 +55,8 @@
     "soft": "modder"
    },
    "berlijn": {
-    "paved": "asfalt",
-    "soft": "puin"
+    "paved": "berlijn-kasseien",
+    "soft": "puin-stad"
    },
    "koersk": {
     "paved": "zandweg"
@@ -85,6 +85,42 @@
    "huis-rij": [
     12,
     5
+   ],
+   "brandenburger-tor": [
+    10,
+    3
+   ],
+   "reichstag": [
+    14,
+    10
+   ],
+   "regering": [
+    16,
+    6
+   ],
+   "museumsinsel": [
+    12,
+    10
+   ],
+   "kantoorblok": [
+    12,
+    5
+   ],
+   "flakturm": [
+    8,
+    8
+   ],
+   "berlijn-huizenblok": [
+    12,
+    12
+   ],
+   "berlijn-schuur": [
+    7,
+    9
+   ],
+   "berlijn-rij": [
+    6,
+    6
    ]
   },
   "stages": [
@@ -100,7 +136,9 @@
    "winter/berk",
    "struik",
    "cactus",
-   "palm"
+   "palm",
+   "berlijn-loof",
+   "berlijn-den"
   ],
   "verdwijnt": [
    "zomer/den",
@@ -184,21 +222,156 @@
    1024,
    512
   ],
+  "tanks/comet/romp.png": [
+   448,
+   448
+  ],
+  "tanks/comet/rups.png": [
+   168,
+   31
+  ],
+  "tanks/comet/tank.json": "json",
+  "tanks/comet/tank.png": [
+   448,
+   448
+  ],
+  "tanks/kobalt/romp.png": [
+   448,
+   448
+  ],
+  "tanks/kobalt/rups.png": [
+   168,
+   28
+  ],
+  "tanks/kobalt/tank.json": "json",
+  "tanks/kobalt/tank.png": [
+   448,
+   448
+  ],
+  "tanks/landsverk/romp.png": [
+   448,
+   448
+  ],
+  "tanks/landsverk/rups.png": [
+   160,
+   26
+  ],
+  "tanks/landsverk/tank.json": "json",
   "tanks/landsverk/tank.png": [
    448,
    448
   ],
+  "tanks/panther/romp.png": [
+   448,
+   448
+  ],
+  "tanks/panther/rups.png": [
+   168,
+   35
+  ],
+  "tanks/panther/tank.json": "json",
   "tanks/panther/tank.png": [
    448,
    448
   ],
+  "tanks/sherman/romp.png": [
+   448,
+   448
+  ],
+  "tanks/sherman/rups.png": [
+   160,
+   30
+  ],
+  "tanks/sherman/tank.json": "json",
   "tanks/sherman/tank.png": [
    448,
    448
   ],
+  "tanks/t34/romp.png": [
+   448,
+   448
+  ],
+  "tanks/t34/rups.png": [
+   154,
+   28
+  ],
+  "tanks/t34/tank.json": "json",
   "tanks/t34/tank.png": [
    448,
    448
+  ],
+  "tanks/viper/romp.png": [
+   448,
+   448
+  ],
+  "tanks/viper/rups.png": [
+   168,
+   28
+  ],
+  "tanks/viper/tank.json": "json",
+  "tanks/viper/tank.png": [
+   448,
+   448
+  ],
+  "tunneler/objects.png": [
+   1480,
+   428
+  ],
+  "tunneler/objects/krater-01.png": [
+   256,
+   256
+  ],
+  "tunneler/objects/krater-02.png": [
+   256,
+   256
+  ],
+  "tunneler/objects/krater-03.png": [
+   256,
+   256
+  ],
+  "tunneler/objects/krater-04.png": [
+   256,
+   256
+  ],
+  "tunneler/objects/rots-01.png": [
+   160,
+   160
+  ],
+  "tunneler/objects/rots-02.png": [
+   160,
+   160
+  ],
+  "tunneler/objects/rots-03.png": [
+   160,
+   160
+  ],
+  "tunneler/objects/rots-04.png": [
+   160,
+   160
+  ],
+  "tunneler/objects/rots-05.png": [
+   160,
+   160
+  ],
+  "tunneler/objects/rots-06.png": [
+   160,
+   160
+  ],
+  "tunneler/objects/rots-07.png": [
+   160,
+   160
+  ],
+  "tunneler/objects/rots-08.png": [
+   160,
+   160
+  ],
+  "tunneler/objects/rots-09.png": [
+   160,
+   160
+  ],
+  "tunneler/terrain/woestijnzand.jpg": [
+   512,
+   512
   ],
   "winter/bases/deurpost.png": [
    96,
@@ -251,6 +424,22 @@
   "winter/bridges/hout-wrak.png": [
    2064,
    239
+  ],
+  "winter/bridges/staal-begin.png": [
+   688,
+   240
+  ],
+  "winter/bridges/staal-eind.png": [
+   689,
+   241
+  ],
+  "winter/bridges/staal-midden.png": [
+   636,
+   241
+  ],
+  "winter/bridges/staal-wrak.png": [
+   2069,
+   250
   ],
   "winter/buildings/boerderij-half.png": [
    352,
@@ -544,11 +733,11 @@
    512,
    512
   ],
-  "winter/terrain/ijs.jpg": [
+  "winter/terrain/ijs-neva.jpg": [
    512,
    512
   ],
-  "winter/terrain/ijs-neva.jpg": [
+  "winter/terrain/ijs.jpg": [
    512,
    512
   ],
@@ -820,65 +1009,41 @@
    512,
    512
   ],
-  "tunneler/objects.png": [
-   1480,
-   428
+  "zomer/bases/berlijn-deurpost.png": [
+   96,
+   96
   ],
-  "tunneler/objects/krater-01.png": [
-   256,
-   256
+  "zomer/bases/berlijn-hoek.png": [
+   96,
+   96
   ],
-  "tunneler/objects/krater-02.png": [
-   256,
-   256
+  "zomer/bases/berlijn-muur.png": [
+   510,
+   64
   ],
-  "tunneler/objects/krater-03.png": [
-   256,
-   256
+  "zomer/bases/berlijn-spul-01.png": [
+   96,
+   96
   ],
-  "tunneler/objects/krater-04.png": [
-   256,
-   256
+  "zomer/bases/berlijn-spul-02.png": [
+   96,
+   96
   ],
-  "tunneler/objects/rots-01.png": [
-   160,
-   160
+  "zomer/bases/berlijn-spul-03.png": [
+   96,
+   96
   ],
-  "tunneler/objects/rots-02.png": [
-   160,
-   160
+  "zomer/bases/berlijn-spul-04.png": [
+   96,
+   96
   ],
-  "tunneler/objects/rots-03.png": [
-   160,
-   160
+  "zomer/bases/berlijn-spul-05.png": [
+   96,
+   96
   ],
-  "tunneler/objects/rots-04.png": [
-   160,
-   160
-  ],
-  "tunneler/objects/rots-05.png": [
-   160,
-   160
-  ],
-  "tunneler/objects/rots-06.png": [
-   160,
-   160
-  ],
-  "tunneler/objects/rots-07.png": [
-   160,
-   160
-  ],
-  "tunneler/objects/rots-08.png": [
-   160,
-   160
-  ],
-  "tunneler/objects/rots-09.png": [
-   160,
-   160
-  ],
-  "tunneler/terrain/woestijnzand.jpg": [
-   512,
-   512
+  "zomer/bases/berlijn-spul-06.png": [
+   96,
+   96
   ],
   "zomer/bases/deurpost.png": [
    96,
@@ -916,6 +1081,18 @@
    96,
    96
   ],
+  "zomer/bridges/hout-begin.png": [
+   677,
+   227
+  ],
+  "zomer/bridges/hout-eind.png": [
+   681,
+   227
+  ],
+  "zomer/bridges/hout-midden.png": [
+   626,
+   227
+  ],
   "zomer/bridges/hout-wrak.png": [
    2070,
    245
@@ -936,6 +1113,250 @@
    2067,
    251
   ],
+  "zomer/bridges/stad-begin.png": [
+   657,
+   405
+  ],
+  "zomer/bridges/stad-eind.png": [
+   658,
+   405
+  ],
+  "zomer/bridges/stad-midden.png": [
+   759,
+   405
+  ],
+  "zomer/bridges/stad-wrak.png": [
+   2172,
+   436
+  ],
+  "zomer/buildings/berlijn-huizenblok-01-half.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-huizenblok-01-heel.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-huizenblok-01-puin.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-huizenblok-02-half.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-huizenblok-02-heel.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-huizenblok-02-puin.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-huizenblok-03-half.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-huizenblok-03-heel.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-huizenblok-03-puin.png": [
+   384,
+   384
+  ],
+  "zomer/buildings/berlijn-rij-01-begin-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-begin-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-begin-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-breukrand-links-01.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-breukrand-links-02.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-breukrand-links-03.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-breukrand-rechts-01.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-breukrand-rechts-02.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-breukrand-rechts-03.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-eind-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-eind-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-eind-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-midden-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-midden-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-01-midden-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-begin-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-begin-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-begin-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-breukrand-links-01.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-breukrand-links-02.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-breukrand-links-03.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-breukrand-rechts-01.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-breukrand-rechts-02.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-breukrand-rechts-03.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-eind-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-eind-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-eind-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-midden-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-midden-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-02-midden-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-begin-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-begin-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-begin-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-breukrand-links-01.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-breukrand-links-02.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-breukrand-links-03.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-breukrand-rechts-01.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-breukrand-rechts-02.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-breukrand-rechts-03.png": [
+   96,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-eind-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-eind-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-eind-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-midden-half.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-midden-heel.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-rij-03-midden-puin.png": [
+   192,
+   192
+  ],
+  "zomer/buildings/berlijn-schuur-half.png": [
+   224,
+   288
+  ],
+  "zomer/buildings/berlijn-schuur-heel.png": [
+   224,
+   288
+  ],
+  "zomer/buildings/berlijn-schuur-puin.png": [
+   224,
+   288
+  ],
   "zomer/buildings/boerderij-half.png": [
    352,
    320
@@ -947,6 +1368,22 @@
   "zomer/buildings/boerderij-puin.png": [
    352,
    320
+  ],
+  "zomer/buildings/brandenburger-tor-half.png": [
+   320,
+   96
+  ],
+  "zomer/buildings/brandenburger-tor-heel.png": [
+   320,
+   96
+  ],
+  "zomer/buildings/brandenburger-tor-puin.png": [
+   320,
+   96
+  ],
+  "zomer/buildings/flakturm.png": [
+   256,
+   256
   ],
   "zomer/buildings/huis-rij-half.png": [
    384,
@@ -972,6 +1409,18 @@
    192,
    192
   ],
+  "zomer/buildings/kantoorblok-half.png": [
+   384,
+   160
+  ],
+  "zomer/buildings/kantoorblok-heel.png": [
+   384,
+   160
+  ],
+  "zomer/buildings/kantoorblok-puin.png": [
+   384,
+   160
+  ],
   "zomer/buildings/kerk-half.png": [
    256,
    480
@@ -983,6 +1432,42 @@
   "zomer/buildings/kerk-puin.png": [
    256,
    480
+  ],
+  "zomer/buildings/museumsinsel-half.png": [
+   384,
+   320
+  ],
+  "zomer/buildings/museumsinsel-heel.png": [
+   384,
+   320
+  ],
+  "zomer/buildings/museumsinsel-puin.png": [
+   384,
+   320
+  ],
+  "zomer/buildings/regering-half.png": [
+   512,
+   192
+  ],
+  "zomer/buildings/regering-heel.png": [
+   512,
+   192
+  ],
+  "zomer/buildings/regering-puin.png": [
+   512,
+   192
+  ],
+  "zomer/buildings/reichstag-half.png": [
+   448,
+   320
+  ],
+  "zomer/buildings/reichstag-heel.png": [
+   448,
+   320
+  ],
+  "zomer/buildings/reichstag-puin.png": [
+   448,
+   320
   ],
   "zomer/objects.png": [
    2048,
@@ -1021,6 +1506,102 @@
    192
   ],
   "zomer/objects/berk-09.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-01.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-02.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-03.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-04.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-05.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-06.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-07.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-08.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-09.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-kapot-01.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-kapot-02.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-den-kapot-03.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-01.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-02.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-03.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-04.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-05.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-06.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-07.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-08.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-09.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-kapot-01.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-kapot-02.png": [
+   192,
+   192
+  ],
+  "zomer/objects/berlijn-loof-kapot-03.png": [
    192,
    192
   ],
@@ -1180,6 +1761,10 @@
    192,
    192
   ],
+  "zomer/objects/munitie-depot.png": [
+   320,
+   96
+  ],
   "zomer/objects/oeverplant-01.png": [
    96,
    96
@@ -1292,11 +1877,51 @@
    96,
    96
   ],
+  "zomer/spoor/spoorbrug-begin.png": [
+   724,
+   426
+  ],
+  "zomer/spoor/spoorbrug-eind.png": [
+   724,
+   426
+  ],
+  "zomer/spoor/spoorbrug-midden.png": [
+   724,
+   426
+  ],
+  "zomer/spoor/spoorbrug-wrak.png": [
+   2159,
+   450
+  ],
+  "zomer/spoor/spoordijk.png": [
+   751,
+   128
+  ],
   "zomer/terrain/aarde.jpg": [
    512,
    512
   ],
+  "zomer/terrain/akker.jpg": [
+   512,
+   512
+  ],
   "zomer/terrain/asfalt.jpg": [
+   512,
+   512
+  ],
+  "zomer/terrain/berlijn-asfalt.jpg": [
+   512,
+   512
+  ],
+  "zomer/terrain/berlijn-bosgrond.jpg": [
+   512,
+   512
+  ],
+  "zomer/terrain/berlijn-gras.jpg": [
+   512,
+   512
+  ],
+  "zomer/terrain/berlijn-kasseien.jpg": [
    512,
    512
   ],
@@ -1320,6 +1945,10 @@
    512,
    512
   ],
+  "zomer/terrain/puin-stad.jpg": [
+   512,
+   512
+  ],
   "zomer/terrain/puin.jpg": [
    512,
    512
@@ -1335,113 +1964,6 @@
   "zomer/terrain/zandweg.jpg": [
    512,
    512
-  ],
-  "zomer/objects/munitie-depot.png": [
-   320,
-   96
-  ],
-  "tanks/landsverk/romp.png": [
-   448,
-   448
-  ],
-  "tanks/landsverk/rups.png": [
-   160,
-   26
-  ],
-  "tanks/landsverk/tank.json": "json",
-  "tanks/t34/romp.png": [
-   448,
-   448
-  ],
-  "tanks/t34/rups.png": [
-   154,
-   28
-  ],
-  "tanks/t34/tank.json": "json",
-  "tanks/panther/romp.png": [
-   448,
-   448
-  ],
-  "tanks/panther/rups.png": [
-   168,
-   35
-  ],
-  "tanks/panther/tank.json": "json",
-  "tanks/sherman/romp.png": [
-   448,
-   448
-  ],
-  "tanks/sherman/rups.png": [
-   160,
-   30
-  ],
-  "tanks/sherman/tank.json": "json",
-  "tanks/comet/tank.png": [
-   448,
-   448
-  ],
-  "tanks/comet/romp.png": [
-   448,
-   448
-  ],
-  "tanks/comet/rups.png": [
-   168,
-   31
-  ],
-  "tanks/comet/tank.json": "json",
-  "zomer/bridges/hout-begin.png": [
-   677,
-   227
-  ],
-  "zomer/bridges/hout-midden.png": [
-   626,
-   227
-  ],
-  "zomer/bridges/hout-eind.png": [
-   681,
-   227
-  ],
-  "winter/bridges/staal-begin.png": [
-   688,
-   240
-  ],
-  "winter/bridges/staal-midden.png": [
-   636,
-   241
-  ],
-  "winter/bridges/staal-eind.png": [
-   689,
-   241
-  ],
-  "winter/bridges/staal-wrak.png": [
-   2069,
-   250
-  ],
-  "tanks/viper/tank.png": [
-   448,
-   448
-  ],
-  "tanks/viper/romp.png": [
-   448,
-   448
-  ],
-  "tanks/viper/rups.png": [
-   168,
-   28
-  ],
-  "tanks/viper/tank.json": "json",
-  "tanks/kobalt/tank.png": [
-   448,
-   448
-  ],
-  "tanks/kobalt/romp.png": [
-   448,
-   448
-  ],
-  "tanks/kobalt/rups.png": [
-   168,
-   28
-  ],
-  "tanks/kobalt/tank.json": "json"
+  ]
  }
 }

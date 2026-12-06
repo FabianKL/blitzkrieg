@@ -87,6 +87,7 @@ function getRoom(name, size) {
       rounds: GAME.roundsToWin,
       settings: { ...G.DEFAULT_SETTINGS, minimap: G.minimapOn(G.MAPS[mapId]) ? 1 : 0 },
       playerCount: G.MAX_PLAYERS, gameMode: 'ffa',
+      campaignOn: false, campaignMaps: null,
     };
     rooms.set(name, room);
     if (lobby) { room.size = G.DEFAULT_SIZE; newWorld(room); }
@@ -131,19 +132,31 @@ function configure(room, t, msg) {
   const prev = { mapId: room.mapId, rules: room.rules, size: room.size, playerCount: room.playerCount, gameMode: room.gameMode };
   room.playerCount = pc;
   room.gameMode = gm;
-  // rondes
-  const rounds = Number(msg.rounds);
-  if (G.ROUND_OPTIONS.includes(rounds)) room.rounds = rounds;
-  // instellingen (valideer elke waarde tegen de opties in LOBBY_SETTINGS)
+  // rondes (niet in campagnemodus: daar liggen ze vast)
+  if (!room.campaign) {
+    const rounds = Number(msg.rounds);
+    if (G.ROUND_OPTIONS.includes(rounds)) room.rounds = rounds;
+  }
+  // campagnemodus aan/uit en mapselectie
+  if (msg.campaign !== undefined) room.campaignOn = !!msg.campaign;
+  if (Array.isArray(msg.campaignMaps)) {
+    const valid = msg.campaignMaps.filter((id) => Object.hasOwn(G.MAPS, id) && G.MAPS[id].cat !== 'tunneler' && !G.MAPS[id].hidden);
+    if (valid.length >= 3) room.campaignMaps = valid;
+  }
+  // instellingen (valideer elke waarde tegen de opties of het bereik in LOBBY_SETTINGS)
   if (msg.settings && typeof msg.settings === 'object') {
     for (const [k, v] of Object.entries(msg.settings)) {
       const def = G.LOBBY_SETTINGS[k];
-      if (def && def.options.some(([val]) => val === v)) room.settings[k] = v;
+      if (!def) continue;
+      if (def.type === 'range') {
+        if (typeof v === 'number' && v >= def.min && v <= def.max && (v - def.min) % def.step === 0) room.settings[k] = v;
+      } else if (def.options.some(([val]) => val === v)) room.settings[k] = v;
     }
   }
   // kaart of grootte veranderd, of een ander aantal bases nodig (speleraantal, teams): nieuwe wereld.
   // Anders staan er te veel bases op de kaart, of te weinig voor wie nog instapt.
-  const otherBases = !rules.noBases && room.world.bases.length !== basesNeeded(room);
+  // Bij een vaste kaart (Berlijn) liggen de bases vast; het aantal telt niet mee.
+  const otherBases = !rules.noBases && !rules.fixedMap && room.world.bases.length !== basesNeeded(room);
   if (mapId !== room.mapId || size !== room.size || otherBases) {
     Object.assign(room, { mapId, rules: G.MAPS[mapId], size });
     const made = makeWorld(room);
@@ -160,11 +173,36 @@ function configure(room, t, msg) {
 // De host start het spel
 function startGame(room, t, events) {
   if (!room.lobby || room.phase !== 'lobby' || t.id !== hostOf(room)) return;
+  // Campagnemodus: initialiseer de campagnestaat en laad de eerste map
+  if (room.campaignOn) {
+    const C = G.CAMPAIGN;
+    const selectedMaps = room.campaignMaps || C.maps;
+    room.campaign = {
+      maps: selectedMaps.slice(), current: 0,
+      scores: {}, // { playerId: rondewinsten }
+      history: [], // [{ mapId, rounds: [winnaarId, ...] }]
+      settings: { ...room.settings },
+      roundsPlayed: 0,
+    };
+    for (const o of room.tanks) if (o) room.campaign.scores[o.id] = 0;
+    room.campaign.history.push({ mapId: room.campaign.maps[0], rounds: [] });
+    // rondes hoog zodat gameWinner nooit triggert (campagne telt zelf)
+    room.rounds = 999;
+    // laad de eerste campagnemap
+    const firstMapId = room.campaign.maps[0];
+    Object.assign(room, { mapId: firstMapId, rules: G.MAPS[firstMapId] });
+    if (!room.rules.noBases) room.settings.minimap = G.minimapOn(room.rules) ? 1 : 0;
+    const need = room.gameMode === 'teams' ? 2 : Math.max(2, room.tanks.findLastIndex(Boolean) + 1);
+    const made = makeWorld(room, need);
+    if (made) { newGame(room, made); events = room.pendingEvents; }
+    beginPlay(room, events);
+    return;
+  }
   // Geen lege bases: staan er meer bases op de kaart dan er spelers zijn, dan eerst een nieuwe
   // kaart voor wie er nu is (in de wachtkamer is de kaart nog niet te zien). Passen de bases
   // niet, dan blijft de kaart zoals hij was.
   const need = room.gameMode === 'teams' ? 2 : Math.max(2, room.tanks.findLastIndex(Boolean) + 1);
-  if (!room.rules.noBases && room.world.bases.length > need) {
+  if (!room.rules.noBases && !room.rules.fixedMap && room.world.bases.length > need) {
     const made = makeWorld(room, need);
     if (made) { newGame(room, made); events = room.pendingEvents; }
   }
@@ -172,12 +210,15 @@ function startGame(room, t, events) {
 }
 function beginPlay(room, events) {
   room.phase = 'play';
+  if (room.settings.speed != null) setSpeed(room, room.settings.speed);
   for (const t of room.tanks) if (t) spawn(room, t); // met de effectieve maxima van de lobby-instellingen
   room.mapTick = room.roundTick = room.tick; // storm- en weerklok beginnen nu
   // De telwijze (rondes of kills) ligt nu vast voor het hele spel: het ingestelde speleraantal, of
   // minder als er bij START minder spelers zijn. Wie later instapt of weggaat, verandert hem niet.
   room.scorePlayers = Math.min(room.playerCount, Math.max(2, room.tanks.findLastIndex(Boolean) + 1));
-  events.push({ t: 'n', n: room.round, m0: room.mapTick, r0: room.roundTick, sp: room.scorePlayers });
+  const nEvent = { t: 'n', n: room.round, m0: room.mapTick, r0: room.roundTick, sp: room.scorePlayers };
+  if (room.campaign) nEvent.cp = campaignSnapshot(room);
+  events.push(nEvent);
   Hazards.roundStart(room, events);
   // het instapbericht ging uit vóór roundStart: brug, munitiedepot e.d. alsnog meesturen
   events.push({ t: 'hz', hz: Hazards.snapshot(room) });
@@ -187,23 +228,64 @@ const scorePlayers = (room) => room.scorePlayers ?? room.tanks.filter(Boolean).l
 // De host stopt het spel: iedereen terug naar de wachtkamer, op dezelfde kaart (nieuw spel)
 function stopGame(room, t) {
   if (!room.lobby || room.phase === 'lobby' || t.id !== hostOf(room)) return;
+  room.campaign = null; // campagne afbreken
+  room.campaignOn = false;
   newGame(room);
 }
 
 // Alles wat met de kaart van een potje rekent, zet eerst de kaartmaat van dat potje
 function useRoom(room) {
-  const { w, h } = G.sizeDims(room.size);
-  G.setMapSize(w, h, G.edgeBand(room.rules));
+  if (room.rules.fixedSize) {
+    const { w, h } = room.rules.fixedSize;
+    G.setMapSize(w, h, G.edgeBand(room.rules));
+  } else {
+    const { w, h } = G.sizeDims(room.size);
+    G.setMapSize(w, h, G.edgeBand(room.rules));
+  }
   G.applyTerrainOverrides(room.rules);
 }
 
 // Zoveel bases heeft de kaart van dit potje nodig: één per team, of één per speler
 const basesNeeded = (room) => (room.gameMode === 'teams' ? 2 : room.playerCount);
 
+// Vaste kaart laden (Berlijn): het buildscript heeft alle lagen als JSON weggeschreven.
+// De server decodeert die één keer en geeft hetzelfde world-object als generateMap.
+function loadFixedMap(mapId) {
+  const dataPath = path.join(ROOT, 'shared', 'maps', `${mapId}-data.json`);
+  const raw = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+  G.setMapSize(raw.w, raw.h, G.edgeBand({ features: true }));
+  const N = raw.w * raw.h;
+  const world = {
+    map: G.rleDecode(G.fromBase64(raw.map), N),
+    terrain: G.rleDecode(G.fromBase64(raw.terrain), N),
+    track: G.rleDecode16(G.fromBase64(raw.track), N),
+    veg: G.rleDecode16(G.fromBase64(raw.veg), N),
+    vegHp: Uint8Array.from(raw.vegHp),
+    scar: G.rleDecode(G.fromBase64(raw.scar), N),
+    ice: G.rleDecode(G.fromBase64(raw.ice), N),
+    bases: raw.bases,
+    fields: raw.fields || [],
+    mines: raw.mines || [],
+    border: raw.border ? G.rleDecode(G.fromBase64(raw.border), N) : new Uint8Array(N),
+    landmarks: raw.landmarks || [],
+    zone: new Uint8Array(N),
+    rivers: [],
+    roads: (raw.roads || []).map(r => ({ path: r.path, width: r.width, class: r.class })),
+    bridges: raw.bridges || [],
+    villages: raw.villages || [],
+    spoor: raw.spoor || null,
+    rows: raw.rows || null,
+    buildingNames: raw.buildingNames || null,
+  };
+  G.indexVeg(world);
+  return { world, seed: raw.seed };
+}
+
 // Een nieuwe kaart voor dit potje: { world, seed }, of null als de bases niet passen (te veel
 // spelers voor deze kaartgrootte). Het potje zelf verandert nog niet.
 function makeWorld(room, bases = basesNeeded(room)) {
   useRoom(room);
+  if (room.rules.fixedMap) return loadFixedMap(room.mapId);
   const seed = FIXED_SEED ?? (Math.random() * 2 ** 32) >>> 0;
   try {
     return { world: G.generateMap(seed, room.rules, bases), seed };
@@ -327,8 +409,38 @@ function endRound(room, events) {
       room.tanks[room.roundWinner].rounds++;
     }
   }
-  room.winner = G.gameWinner(players, { ...GAME, roundsToWin: room.rounds }, room.gameMode, scorePlayers(room));
   room.bullets = [];
+
+  // Campagnemodus: punten bijhouden, na roundsPerMap rondes → volgende map
+  if (room.campaign) {
+    const cp = room.campaign;
+    const mapEntry = cp.history[cp.history.length - 1] || (cp.history.push({ mapId: cp.maps[cp.current], rounds: [] }), cp.history[cp.history.length - 1]);
+    mapEntry.rounds.push(room.roundWinner);
+    if (room.roundWinner >= 0) {
+      if (room.gameMode === 'teams') {
+        const winTeam = room.roundWinner % 2;
+        for (const t of room.tanks) if (t && t.id % 2 === winTeam) cp.scores[t.id] = (cp.scores[t.id] || 0) + 1;
+      } else {
+        cp.scores[room.roundWinner] = (cp.scores[room.roundWinner] || 0) + 1;
+      }
+    }
+    cp.roundsPlayed++;
+    const maxRounds = cp.tiebreaker && cp.current === cp.maps.length - 1 ? 1 : G.CAMPAIGN.roundsPerMap;
+    if (cp.roundsPlayed >= maxRounds) {
+      // map klaar: toon de tussenstand, daarna volgende map
+      room.phase = 'over';
+      room.phaseEnd = room.tick + G.CAMPAIGN.mapPauseSeconds * G.TICK_RATE;
+      events.push({ t: 'g', w: room.roundWinner, left: room.phaseEnd - room.tick, cp: campaignSnapshot(room) });
+      return;
+    }
+    // nog rondes op deze map
+    room.phase = 'pause';
+    room.phaseEnd = room.tick + GAME.roundPauseSeconds * G.TICK_RATE;
+    events.push({ t: 'r', n: room.round, w: room.roundWinner, left: room.phaseEnd - room.tick, cp: campaignSnapshot(room) });
+    return;
+  }
+
+  room.winner = G.gameWinner(players, { ...GAME, roundsToWin: room.rounds }, room.gameMode, scorePlayers(room));
   if (room.winner >= 0) {
     room.phase = 'over';
     room.phaseEnd = room.tick + GAME.gameOverSeconds * G.TICK_RATE;
@@ -350,7 +462,7 @@ function newRound(room, events) {
   for (const t of room.tanks) if (t) spawn(room, t);
   events.push({ t: 'n', n: room.round, r0: room.roundTick });
   Hazards.roundStart(room, events);
-  for (const { change, stage } of Weather.terrainChangesAt(room.rules, room.round)) {
+  for (const { change, stage } of Weather.terrainChangesAt(room.rules, room.round, campaignRoundShift(room))) {
     const extra = G.terrainChangeExtra(room.world, change, room.world.bases, stage);
     G.applyTerrainChange(room.world, change, extra);
     events.push({ t: 'W', change, extra });
@@ -365,6 +477,63 @@ function newGame(room, made) {
   for (const t of players) { spawn(room, t); t.sent = {}; }
   for (const t of players) sendInit(room, t);
   return true;
+}
+
+// ---------- Campagne ----------
+// Compacte campagnestand voor berichten naar de client
+function campaignSnapshot(room) {
+  const cp = room.campaign;
+  if (!cp) return undefined;
+  return { maps: cp.maps, cur: cp.current, scores: cp.scores, history: cp.history, tb: cp.tiebreaker || false };
+}
+
+// Campagne-roundShift van de huidige map (voor versneld weer)
+function campaignRoundShift(room) {
+  return room.campaign ? (room.rules.campaignRoundShift || 0) : 0;
+}
+
+// Volgende campagnemap, of campagne-einde. Aangeroepen vanuit step() als phase==='over' en de timer afloopt.
+function advanceCampaign(room) {
+  const cp = room.campaign;
+  cp.current++;
+  cp.roundsPlayed = 0;
+
+  // Campagne voorbij?
+  const done = cp.current >= cp.maps.length;
+  if (done) {
+    // Check gelijkspel → tiebreaker
+    const vals = Object.values(cp.scores);
+    const max = Math.max(...vals);
+    const winners = Object.entries(cp.scores).filter(([, v]) => v === max);
+    if (winners.length > 1 && !cp.tiebreaker) {
+      // Gelijkspel: 1 beslissingsronde op Tunneler Classic
+      cp.tiebreaker = true;
+      cp.maps.push(G.CAMPAIGN.tiebreaker);
+      // door naar de tiebreaker-map (cp.current wijst er al naar)
+    } else {
+      // Campagne echt voorbij: terug naar de lobby
+      room.campaign = null;
+      room.campaignOn = false;
+      newGame(room);
+      return;
+    }
+  }
+
+  // Volgende map laden
+  const nextMapId = cp.maps[cp.current];
+  Object.assign(room, { mapId: nextMapId, rules: G.MAPS[nextMapId] });
+  room.settings.minimap = G.minimapOn(room.rules) ? (cp.settings.minimap ?? 1) : 0;
+  // tiebreaker-ronde: slechts 1 ronde
+  if (cp.tiebreaker && cp.current === cp.maps.length - 1) {
+    // roundsPerMap wordt 1 voor de tiebreaker
+  }
+  const need = room.gameMode === 'teams' ? 2 : Math.max(2, room.tanks.findLastIndex(Boolean) + 1);
+  const made = makeWorld(room, need);
+  if (!made) { room.campaign = null; newGame(room); return; }
+  newGame(room, made);
+  // history-entry voor de nieuwe map
+  cp.history.push({ mapId: nextMapId, rounds: [] });
+  beginPlay(room, room.pendingEvents);
 }
 
 // ---------- Host-commando's tijdens het spel ----------
@@ -428,9 +597,16 @@ function sendInit(room, t) {
     rd: (room.world.roads || []).map((r) => ({ p: r.path.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]), w: r.width, c: r.class })),
     // bruggen (alleen voor de weergave): middellijn a..z, breedte, over ijs, en de cellen als reeksen [begin, lengte]
     br: (room.world.bridges || []).filter((b) => b.a).map(bridgeMsg),
+    spoor: room.world.spoor || null,
+    rows: room.world.rows || null,
+    bn: room.world.buildingNames || null,
     m0: room.mapTick, r0: room.roundTick, wx: WEATHER_SCALE,
     hz: Hazards.snapshot(room), // depots, aangekondigde barrage
     game: gameState(room),
+    cp: campaignSnapshot(room),
+    co: room.campaignOn ? 1 : 0, // campagnemodus aan (lobby-toggle)
+    cm: room.campaignMaps, // geselecteerde campagnemaps (null = standaard)
+    rs: campaignRoundShift(room), // weerversnelling (campagne)
     dn: room.night ? 1 : 0,
     la: room.lightStep,
     fs: room.forcedStorm ? { end: room.forcedStorm.end } : null,
@@ -448,7 +624,9 @@ function bridgeMsg(b) {
     const last = runs[runs.length - 1];
     if (last && last[0] + last[1] === i) last[1]++; else runs.push([i, 1]);
   }
-  return { a: b.a.map(r1), z: b.z.map(r1), w: r1(b.w), ice: b.ice, runs };
+  const msg = { a: b.a.map(r1), z: b.z.map(r1), w: r1(b.w), ice: b.ice, runs };
+  if (b.kind) msg.kind = b.kind;
+  return msg;
 }
 
 // Stand van het spel voor het instapbericht
@@ -532,7 +710,10 @@ function step(room) {
   // Tussen rondes of na de winst staat alles stil; daarna verder met een nieuwe ronde of spel.
   // In de wachtkamer staat alles stil tot de host start.
   if ((room.phase === 'pause' || room.phase === 'over') && tick >= room.phaseEnd) {
-    if (room.phase === 'over') { newGame(room); return; }
+    if (room.phase === 'over') {
+      if (room.campaign) { advanceCampaign(room); return; }
+      newGame(room); return;
+    }
     newRound(room, events);
   }
   const playing = room.phase === 'play';
@@ -540,7 +721,7 @@ function step(room) {
     const deaths = live.filter((t) => !t.alive).length;
     // het weer van nu (zicht rekent elke client zelf uit; hier: sporenwisser en onderduiken)
     // de instelling Storm geldt alleen voor de terugkerende stormen; de client rekent hetzelfde uit
-    room.wx = Weather.weatherAtTick(room.rules, room.round, tick, room.mapTick, room.roundTick, WEATHER_SCALE, room.settings?.stormFreq ?? 1);
+    room.wx = Weather.weatherAtTick(room.rules, room.round, tick, room.mapTick, room.roundTick, WEATHER_SCALE, room.settings?.stormFreq ?? 1, campaignRoundShift(room));
     applyForcedStorm(room, tick);
     stepBullets(room, live, events);
     for (const t of live) stepTank(room, t, live, events);

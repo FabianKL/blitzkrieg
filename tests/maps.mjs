@@ -1,17 +1,57 @@
 // Tests per map (SPEC-blitzkrieg §10, §13): het weer over 5 rondes met een snelle klok, de
 // routes na elke terreinverandering, en de gevaren, schaarse middelen en meters.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { G, check } from './helpers.mjs';
 import * as Wx from '../shared/weather.js';
 import * as Hz from '../server/hazards.js';
 import { terrainShares } from '../shared/mapgen.js';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+function loadFixedWorld(id) {
+  const dataPath = join(__dirname, '..', 'shared', 'maps', `${id}-data.json`);
+  const raw = JSON.parse(readFileSync(dataPath, 'utf8'));
+  G.setMapSize(raw.w, raw.h, G.edgeBand({ features: true }));
+  const N = raw.w * raw.h;
+  const world = {
+    map: G.rleDecode(G.fromBase64(raw.map), N),
+    terrain: G.rleDecode(G.fromBase64(raw.terrain), N),
+    track: G.rleDecode16(G.fromBase64(raw.track), N),
+    veg: G.rleDecode16(G.fromBase64(raw.veg), N),
+    vegHp: Uint8Array.from(raw.vegHp),
+    scar: G.rleDecode(G.fromBase64(raw.scar), N),
+    ice: G.rleDecode(G.fromBase64(raw.ice), N),
+    bases: raw.bases,
+    fields: raw.fields || [],
+    mines: raw.mines || [],
+    border: raw.border ? G.rleDecode(G.fromBase64(raw.border), N) : new Uint8Array(N),
+    landmarks: raw.landmarks || [],
+    roads: raw.roads || [],
+    bridges: raw.bridges || [],
+    villages: raw.villages || [],
+    spoor: raw.spoor || null,
+    rows: raw.rows || null,
+    buildingNames: raw.buildingNames || null,
+  };
+  G.indexVeg(world);
+  return world;
+}
+
 // Nagebootst potje voor server/hazards.js (draait anders op de server)
 export function fakeRoom(id, size = 'middel', seed = 4242) {
-  const { w, h } = G.sizeDims(size);
-  G.setMapSize(w, h);
-  const world = G.generateMap(seed, G.MAPS[id], G.MAP_SIZES[size].maxPlayers);
+  const rules = G.MAPS[id];
+  let world;
+  if (rules.fixedMap) {
+    world = loadFixedWorld(id);
+  } else {
+    const { w, h } = G.sizeDims(size);
+    G.setMapSize(w, h);
+    world = G.generateMap(seed, rules, G.MAP_SIZES[size].maxPlayers);
+  }
   const base = world.bases[0];
-  const startX = base ? base.x : Math.round(w / 2), startY = base ? base.y : Math.round(h / 2);
+  const startX = base ? base.x : Math.round(G.W / 2), startY = base ? base.y : Math.round(G.H / 2);
   const tank = { id: 0, alive: true, x: startX, y: startY, dir: 0, shield: G.SHIELD_MAX, fuel: 1000, ammo: 10, gauge: G.MAPS[id].meter?.start ?? 0, slow: G.SPEED_ONE, meterState: {}, input: { dx: 0, dy: 0 } };
   const room = { rules: G.MAPS[id], world, size, tick: 0, mapTick: 0, roundTick: 0, round: 1, tanks: [tank, null, null, null], hz: {} };
   room.wx = Wx.weatherAt(room.rules, 1, 0, 0);

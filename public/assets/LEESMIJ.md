@@ -21,11 +21,19 @@ Zolang een bestand ontbreekt, tekent het spel het oude object.
 
 Stijlen: `zomer`, `winter`, `woestijn`.
 
+Berlijn-specifieke assets staan in dezelfde `zomer/`-mappen met `berlijn-`-prefix.
+Extra map `zomer/spoor/` voor spoordijk en spoorbrug.
+
 ## Grondvlakken van gebouwen (cellen)
 
 `kerk` 8 × 15 · `boerderij` 11 × 10 · `huis-woon` 6 × 6 · `huis-rij` 12 × 5.
 Kerk en huizenrij wijken af van de eerste opdracht (10 × 15 en 9 × 5), omdat de getekende
 gebouwen smaller en langer zijn. Anders worden ze te veel uitgerekt.
+
+Berlijn: `brandenburger-tor` 10 × 3 · `reichstag` 14 × 10 · `regering` 16 × 6 ·
+`museumsinsel` 12 × 10 · `kantoorblok` 12 × 5 · `flakturm` 8 × 8 (1 stadium) ·
+`berlijn-huizenblok` 12 × 12 · `berlijn-schuur` 7 × 9 · `berlijn-rij` 6 × 6
+(begin/midden/eind, elk met breukranden rechts/links).
 
 ## Tanks
 
@@ -49,6 +57,9 @@ van één schakel (`linkCells`).
 Een kapotte versie is er voor loofbomen, winterdennen, winterberken, struiken, cactussen en palmen
 (`<soort>-kapot-NN`). Zomerdennen, zomerberken en heggen hebben er bewust geen: die verdwijnen
 helemaal en daar ligt dan gewoon terrein.
+
+Berlijn heeft eigen boomsprites (`berlijn-loof-01..09`, `berlijn-den-01..09`) met
+kapotversies (`berlijn-loof-kapot-01..03`, `berlijn-den-kapot-01..03`).
 
 ## Nog niet gemaakt
 

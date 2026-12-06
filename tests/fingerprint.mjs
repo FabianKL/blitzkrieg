@@ -22,6 +22,7 @@ function hashWorld(w) {
 export function fingerprints() {
   const out = {};
   for (const id of Object.keys(G.MAPS)) {
+    if (G.MAPS[id].fixedMap) continue; // vaste kaart: geen generator, geen vingerafdruk
     for (const [size, s] of Object.entries(G.MAP_SIZES)) {
       const { w, h } = G.sizeDims(size);
       G.setMapSize(w, h);

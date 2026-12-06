@@ -14,6 +14,21 @@ export const GAME = { roundsToWin: 3, roundPauseSeconds: 3, gameOverSeconds: 8, 
 export const ROUND_OPTIONS = [1, 2, 3, 5, 7];
 export const DEFAULT_ROUNDS = 3;
 
+// Campagnemodus: alle reguliere WO II-maps achter elkaar, 2 rondes per map, chronologisch.
+// Elke gewonnen ronde = 1 punt; bij gelijkspel na alle maps: 1 beslissingsronde op de tiebreaker.
+// Maps met campaignRoundShift krijgen hun latere weer al eerder (Barbarossa, Koersk, Seelow).
+export const CAMPAIGN = {
+  maps: ['fall-gelb', 'barbarossa', 'el-alamein', 'leningrad', 'koersk', 'carentan', 'ardennen', 'seelow'],
+  roundsPerMap: 2,
+  tiebreaker: 'tunneler-classic',
+  mapPauseSeconds: 8, // pauze tussen maps (tussenstand in beeld)
+};
+
+// Maximumsnelheid van alle tanks in procenten (host: , en . tijdens het spel). 100 = één cel per
+// tick op de weg. Boven 200 zou een tank per tick verder springen dan zijn eigen vorm overlapt
+// (graven, mijnen). labelSeconds: zo lang staat de nieuwe stand in beeld.
+export const SPEED = { min: 50, max: 200, step: 10, start: 100, labelSeconds: 1.5 };
+
 // Instelbare spelopties in de wachtkamer. De host kan deze veranderen; iedereen speelt met
 // dezelfde waarden. Elke sleutel is een vermenigvuldiger of schakelaar; de standaard is altijd
 // de "gewone" ervaring. De opties zijn wat de dropdown toont.
@@ -21,6 +36,7 @@ export const LOBBY_SETTINGS = {
   stormFreq:  { label: 'Storm',          type: 'select', default: 1,  options: [[0, 'Uit'], [2, 'Langzaam'], [1, 'Normaal'], [0.5, 'Snel']] },
   hazards:    { label: 'Gevaren',        type: 'toggle', default: 1,  options: [[1, 'Aan'], [0, 'Uit']] },
   minimap:    { label: 'Minimap',         type: 'toggle', default: 1,  options: [[1, 'Aan'], [0, 'Uit']] },
+  speed:      { label: 'Snelheid',       type: 'range',  default: SPEED.start, min: SPEED.min, max: SPEED.max, step: SPEED.step, unit: '%' },
   fuelMul:    { label: 'Brandstof',      type: 'select', default: 1,  options: [[0.5, 'Laag'], [1, 'Normaal'], [2, 'Hoog']] },
   shieldMul:  { label: 'Pantser',        type: 'select', default: 1,  options: [[0.5, 'Laag'], [1, 'Normaal'], [2, 'Hoog']] },
   ammoMul:    { label: 'Munitie',        type: 'select', default: 1,  options: [[0.5, 'Laag'], [1, 'Normaal'], [2, 'Hoog']] },
@@ -34,10 +50,6 @@ export const DEFAULT_SETTINGS = Object.fromEntries(
 // idleDrainEvery ticks, fireCooldown ticks tussen schoten, deathDigR: krater als hij ontploft.
 // Alle tanks zijn gelijk; per kaart verschilt alleen het uiterlijk.
 export const TANK = { fuelMax: 3000, shieldMax: 100, ammoMax: 50, idleDrainEvery: 10, fireCooldown: 4, deathDigR: 12 };
-// Maximumsnelheid van alle tanks in procenten (host: , en . tijdens het spel). 100 = één cel per
-// tick op de weg. Boven 200 zou een tank per tick verder springen dan zijn eigen vorm overlapt
-// (graven, mijnen). labelSeconds: zo lang staat de nieuwe stand in beeld.
-export const SPEED = { min: 50, max: 200, step: 10, start: 100, labelSeconds: 1.5 };
 // Bijvullen in de eigen basis: fuel per tick, 1 pantser per armorEvery ticks, 1 munitie per
 // ammoEvery ticks (een kaart kan dat uitzetten met refill)
 export const REFILL = { fuel: 15, armorEvery: 4, ammoEvery: 6 };
@@ -331,6 +343,16 @@ export const BASE_KIT = { px: 32, wall: 2, corner: 3, post: 3, item: 3, items: 4
 export const BUILDINGS = {
   px: 32, height: 2.7, stages: [3, 1, 0], houses: { 'huis-woon': 0.6, 'huis-rij': 0.4 },
   footprints: { kerk: [14, 26], boerderij: [19, 17], 'huis-woon': [10, 10], 'huis-rij': [20, 8] },
+  // Berlijn: alleen via buildingNames bereikbaar, niet door de footprint-automatch
+  sizes: {
+    'berlijn-huizenblok-01': [12, 12], 'berlijn-huizenblok-02': [12, 12], 'berlijn-huizenblok-03': [12, 12],
+    reichstag: [14, 10], 'brandenburger-tor': [10, 3], regering: [16, 6],
+    museumsinsel: [12, 10], kantoorblok: [12, 5], flakturm: [8, 8],
+    'berlijn-schuur': [7, 9],
+    'berlijn-rij-01-begin': [6, 6], 'berlijn-rij-01-midden': [6, 6], 'berlijn-rij-01-eind': [6, 6],
+    'berlijn-rij-02-begin': [6, 6], 'berlijn-rij-02-midden': [6, 6], 'berlijn-rij-02-eind': [6, 6],
+    'berlijn-rij-03-begin': [6, 6], 'berlijn-rij-03-midden': [6, 6], 'berlijn-rij-03-eind': [6, 6],
+  },
   // dorpsgeneratie: gap = cellen tussenruimte, farmGap = tussenruimte boerderijen,
   // farmSpacing = extra cellen tussen boerderijen langs de weg
   gap: 1, farmGap: 3, farmSpacing: 6,
@@ -395,7 +417,12 @@ export const BULLETS = { dig: false, speed: 3, damage: 10, digR: 4, hitDigR: 3 }
 
 // Gebouwen (§5.4): zoveel treffers tot het puin is; daarna wordt de cel de klasse rubble met
 // een puinpatroon dat nooit vervaagt.
+// 255 in vegHp = onverwoestbaar (Flakturm): hitObstacle slaat over
+export const INDESTRUCTIBLE = 255;
 export const BUILDING = { hp: 4, rubble: 'soft', color: '#8c8a86' };
+// Huizenrij (Berlijn §10.10): losse delen (begin/midden/eind) met breukranden bij de naad als een
+// buurgebouw kapotgaat. roofWidth = hoeveel celkolommen van de rand als obstakel tellen (het dak).
+export const ROW = { partSize: 6, edgeWidth: 3, roofWidth: 1 };
 // Rook die het zicht blokkeert (§9): straal in T, seconden; farm (Grebbeberg, links van de vallei-
 // grens valleyX) en city (boven Arnhem, verspreid over spreadT) komen elke everySeconds,
 // battle bij elke treffer als het weer battleSmoke heeft (Koersk)

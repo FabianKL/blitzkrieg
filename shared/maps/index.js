@@ -44,9 +44,9 @@ import berlijn from './berlijn.js';
 // Het mapmenu (§3, §10): alle maps in chronologische volgorde. Maps die nog niet in MAPS staan,
 // zijn in het menu zichtbaar maar uitgeschakeld.
 export const MAP_MENU = [
-  { id: 'tunneler-zomer', year: 0, mission: 'Tunneler', name: 'Zomer' },
-  { id: 'tunneler-winter', year: 0, mission: 'Tunneler', name: 'Winter' },
-  { id: 'tunneler-classic', year: 0, mission: 'Tunneler', name: 'Classic' },
+  { id: 'tunneler-classic', year: 0, mission: 'Tunneler', name: 'Classic', cat: 'tunneler' },
+  { id: 'tunneler-zomer', year: 0, mission: 'Tunneler', name: 'Zomer', cat: 'tunneler' },
+  { id: 'tunneler-winter', year: 0, mission: 'Tunneler', name: 'Winter', cat: 'tunneler' },
   { id: 'fall-gelb', year: 1940, mission: 'Fall Gelb', name: 'Grebbeberg' },
   { id: 'barbarossa', year: 1941, mission: 'Barbarossa', name: 'Russische vlakte' },
   { id: 'el-alamein', year: 1942, mission: 'Lightfoot', name: 'El Alamein' },

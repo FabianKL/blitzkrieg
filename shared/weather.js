@@ -102,11 +102,12 @@ function randomRuleState(rule, since, scale, storm) {
 
 // Alles wat nu geldt: zichtstraal (de kleinste), sporenwisser, onderduiken, vlaggen, de
 // storm voor in beeld ({label, active, warn, secs}) en de regels die nu actief zijn.
-export function weatherAt(rules, round, tGame, tRound, scale = 1, storm = 1) {
+export function weatherAt(rules, round, tGame, tRound, scale = 1, storm = 1, roundShift = 0) {
+  const wr = round + roundShift; // campagne: weerregels denken dat het een latere ronde is
   const out = { visibility: null, eraser: false, burial: false, drift: 0, driftRate: 0, driftGround: null, rain: 0, lightning: 0, flags: {}, storm: null, active: [] };
   let drift = null, stormSeconds = 0;
   for (const rule of rules?.weather || []) {
-    const st = ruleState(rule, round, tGame, tRound, scale, storm);
+    const st = ruleState(rule, wr, tGame, tRound, scale, storm);
     if ((rule.every || rule.randomEvery) && st && (st.since !== null || st.warn)) {
       const s = { label: rule.label, active: st.since !== null, warn: st.warn, secs: Math.ceil(st.left) };
       if (!out.storm || (s.active && !out.storm.active)) out.storm = s;
@@ -170,17 +171,18 @@ export function forceStorm(wx, style, secs) {
 }
 
 // Vanuit ticks: game0 = tick waarop het spel begon, round0 = tick waarop de ronde begon
-export function weatherAtTick(rules, round, tick, game0, round0, scale = 1, storm = 1) {
-  return weatherAt(rules, round, (tick - game0) / TICK_RATE, (tick - round0) / TICK_RATE, scale, storm);
+export function weatherAtTick(rules, round, tick, game0, round0, scale = 1, storm = 1, roundShift = 0) {
+  return weatherAt(rules, round, (tick - game0) / TICK_RATE, (tick - round0) / TICK_RATE, scale, storm, roundShift);
 }
 
 // Terreinveranderingen die bij het begin van deze ronde ingaan: regels met een effect.terrain
 // die in deze ronde beginnen, of (met everyRound) elke ronde vanaf from.round t/m untilRound
 // opnieuw, met stage = hoeveelste keer. Geeft [{change, stage}].
-export function terrainChangesAt(rules, round) {
+export function terrainChangesAt(rules, round, roundShift = 0) {
+  const wr = round + roundShift;
   return (rules?.weather || []).filter((r) => {
     if (!r.effect?.terrain || !r.from?.round) return false;
-    if (r.everyRound) return round >= r.from.round && (!r.untilRound || round <= r.untilRound);
-    return r.from.round === round;
-  }).map((r) => ({ change: r.effect.terrain, stage: round - r.from.round + 1 }));
+    if (r.everyRound) return wr >= r.from.round && (!r.untilRound || wr <= r.untilRound);
+    return r.from.round === wr;
+  }).map((r) => ({ change: r.effect.terrain, stage: wr - r.from.round + 1 }));
 }

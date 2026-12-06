@@ -115,6 +115,7 @@ export default function start(game) {
     clouds: { dust: '200, 170, 120', smoke: '64, 56, 46' }, cloudAlpha: { dust: 0.6, smoke: 0.45 }, burialColor: '#c8a860',
     onEvent, drawBase, drawTank,
     shadow: { color: 0x50401a, alpha: 0.35, dx: 0.5, dy: 0.65 },
+    tracer: ['rgba(255, 30, 10, 0)', 'rgba(255, 50, 20, 1)', 0xff2010],
   }, game);
   return view;
 }

@@ -14,12 +14,16 @@ const PARTS = ['begin', 'midden', 'eind', 'wrak'];
 const DRAWN = {
   hout: { deck: '#7a5a3a', seam: '#4e3824', rail: '#5a4028', pier: '#8a8478' },
   staal: { deck: '#5c6064', seam: '#3c4044', rail: '#6c7a6a', pier: '#a29c92' },
+  spoorbrug: { deck: '#6a6058', seam: '#4a3e34', rail: '#5a5248', pier: '#8a847a' },
 };
+// Soorten die hun sprites uit een andere map halen dan bridges/
+const KIND_DIR = { spoorbrug: 'spoor' };
 const PX = 32; // getekende vervanger: pixels per cel
 
 // layer: onder de tanks (objectlaag), shadowLayer: de schaduwlaag, shadowColor: kleur van de schaduw
 export function createBridgeView({ layer, shadowLayer, game, particles, shadowColor }) {
-  let parts = null, kindKey = '', built = [], look = null;
+  const partsCache = new Map(); // 'stijl|soort' → {begin, midden, eind, wrak}
+  let built = [], look = null;
 
   // Getekende vervanger: canvas in de maat van de echte sprites (rijbaan 8 cellen breed)
   function drawn(kind, part) {
@@ -31,11 +35,11 @@ export function createBridgeView({ layer, shadowLayer, game, particles, shadowCo
     const land = part === 'begin' ? len * 0.33 : 0, landR = part === 'eind' ? len * 0.33 : 0;
     if (part !== 'midden') { g.fillStyle = d.pier; g.fillRect(land - PX * 0.5, 0, PX, tall); g.fillRect(len - landR - PX * 0.5, 0, PX, tall); }
     g.fillStyle = d.deck; g.fillRect(land, top, len - land - landR, deck);
-    g.fillStyle = d.seam; // planken of naden dwars op de rijrichting
+    g.fillStyle = d.seam;
     for (let x = land; x < len - landR; x += kind === 'hout' ? PX * 0.5 : PX) g.fillRect(x, top, 2, deck);
     g.fillStyle = d.rail;
     g.fillRect(land, top, len - land - landR, rail); g.fillRect(land, top + deck - rail, len - land - landR, rail);
-    if (part === 'wrak') { // middenstuk weg: alleen de twee einden blijven staan
+    if (part === 'wrak') {
       g.clearRect(len * 0.3, 0, len * 0.4, tall);
       g.fillStyle = d.seam;
       for (let k = 0; k < 7; k++) g.fillRect(len * (0.32 + k * 0.05), top + deck * (0.2 + ((k * 37) % 60) / 100), PX * 1.4, PX * 0.6);
@@ -44,20 +48,20 @@ export function createBridgeView({ layer, shadowLayer, game, particles, shadowCo
   }
   const textureOf = (img) => new Texture({ source: new ImageSource({ resource: img, autoGenerateMipmaps: true, scaleMode: 'linear', mipmapFilter: 'linear' }) });
 
-  // Delen van de soort voor deze stijl laden (één keer per stijl en soort)
-  async function loadParts(style, kind) {
+  // Delen van een soort laden (gecacht per stijl + soort)
+  async function loadKind(style, kind) {
     const key = `${style}|${kind}`;
-    if (key === kindKey) return parts;
-    kindKey = key;
+    if (partsCache.has(key)) return partsCache.get(key);
     const m = await loadManifest();
+    const dir = KIND_DIR[kind] || 'bridges';
     const out = {};
-    report.bridges = {};
+    if (!report.bridges) report.bridges = {};
     for (const part of PARTS) {
-      const path = `${style}/bridges/${kind}-${part}.png`, img = has(m, path) ? await loadImage(m, path) : null;
+      const path = `${style}/${dir}/${kind}-${part}.png`, img = has(m, path) ? await loadImage(m, path) : null;
       out[part] = textureOf(img || drawn(kind, part));
       report.bridges[`${kind}-${part}`] = img ? path : 'getekend';
     }
-    if (kindKey === key) parts = out;
+    partsCache.set(key, out);
     return out;
   }
 
@@ -108,11 +112,17 @@ export function createBridgeView({ layer, shadowLayer, game, particles, shadowCo
   async function load(lookNow) {
     look = lookNow;
     clear();
+    report.bridges = {};
     const bridges = game.bridges || [];
     if (!bridges.length) return;
-    const p = await loadParts(game.rules?.style || 'zomer', look.bridge.kind);
-    if (game.bridges !== bridges) return; // intussen een andere kaart
+    const style = game.rules?.style || 'zomer', defaultKind = look.bridge.kind;
+    // alle soorten die op deze kaart voorkomen in één keer laden
+    const kinds = [...new Set(bridges.map((b) => b.kind || defaultKind))];
+    const loaded = {};
+    for (const k of kinds) loaded[k] = await loadKind(style, k);
+    if (game.bridges !== bridges) return;
     for (const b of bridges) {
+      const p = loaded[b.kind || defaultKind];
       const one = buildBridge(b, p), shadow = buildBridge(b, p);
       for (const c of [shadow.body, shadow.wreck]) for (const s of c.children) s.tint = shadowColor;
       layer.addChild(one.root);

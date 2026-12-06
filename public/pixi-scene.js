@@ -187,17 +187,18 @@ export function createParticles(clouds, cloudAlpha = {}) {
 // begin(), dan next() per ding, dan end() verbergt wat over is.
 export function spritePool(container, tex, setup = (s) => s.anchor.set(0.5)) {
   const all = [];
-  let used = 0;
+  let used = 0, curTex = tex;
   return {
     begin() { used = 0; },
     next() {
       let s = all[used];
-      if (!s) { s = all[used] = container.addChild(new Sprite(tex)); setup(s); }
+      if (!s) { s = all[used] = container.addChild(new Sprite(curTex)); setup(s); }
       s.visible = true;
       used++;
       return s;
     },
     end() { for (let k = used; k < all.length; k++) all[k].visible = false; },
+    setTexture(t) { curTex = t; for (const s of all) s.texture = t; },
   };
 }
 

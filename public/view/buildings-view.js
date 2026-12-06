@@ -37,8 +37,13 @@ export function createBuildingView({ layer, shadows, game, particles, shadowColo
     }
     return [...box.values()].map((b) => ({ ...b, cx: b.sx / b.cells, cy: b.sy / b.cells }));
   }
+  const fpOf = (name) => BUILDINGS.footprints[name] || BUILDINGS.sizes?.[name];
   // Welk getekend gebouw past op dit grondvlak (en gedraaid of niet)
-  function match(w, h, cells, roadside) {
+  function match(id, w, h, cells, roadside) {
+    // Expliciete naam (Berlijn: elk gebouw heeft een vaste sprite via buildingNames)
+    const named = game.world.buildingNames?.[id];
+    if (named && fpOf(named)) return { name: named, turned: false };
+    // Automatch: alleen de standaard footprints (niet de Berlijn sizes)
     for (const [name, [fw, fh]] of Object.entries(BUILDINGS.footprints)) {
       if (w === fw && h === fh) return { name, turned: false };
       if (w === fh && h === fw) return { name, turned: true };
@@ -73,18 +78,19 @@ export function createBuildingView({ layer, shadows, game, particles, shadowColo
     const roadside = game.rules?.features?.some((f) => f.type === 'village' && f.layout === 'roadside');
     const found = findBuildings(), used = {}, cover = new Uint8Array(G.W * G.H);
     for (const b of found) {
-      const fit = match(b.x1 - b.x0 + 1, b.y1 - b.y0 + 1, b.cells, roadside);
+      const fit = match(b.id, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1, b.cells, roadside);
       if (!fit) continue;
       const tex = await Promise.all(STAGES.map((s) => texture(m, `${style}/buildings/${fit.name}-${s}.png`)));
       if (run !== gen) return;
-      if (tex.some((t) => !t)) continue;
+      if (!tex[0]) continue; // minstens heel nodig; half en puin mogen ontbreken (Flakturm)
+      for (let k = 1; k < tex.length; k++) if (!tex[k]) tex[k] = tex[0];
       const make = (container) => {
         const s = container.addChild(new Sprite(tex[0]));
         s.anchor.set(0.5);
         s.position.set(b.cx, b.cy);
         const angle = roadside && fit.name === 'huis-rij' ? streetRotation(b) : null;
         s.rotation = angle ?? (fit.turned ? Math.PI / 2 : 0);
-        [s.width, s.height] = BUILDINGS.footprints[fit.name]; // op het grondvlak geschaald (de tekening kan kleiner zijn)
+        [s.width, s.height] = fpOf(fit.name); // op het grondvlak geschaald (de tekening kan kleiner zijn)
         return s;
       };
       const body = make(layer), shadow = make(shadows);

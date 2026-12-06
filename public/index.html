@@ -50,7 +50,8 @@
     .lobby-body { flex: 1; min-height: 0; display: flex; gap: 24px; overflow: hidden; }
     .lobby-maps { flex: 0 0 280px; display: flex; flex-direction: column; min-height: 0; }
     .lobby-maps h2 { margin: 16px 0 8px; font: 400 13px/1 "Black Ops One", Impact, sans-serif; letter-spacing: 3px; color: var(--dim); }
-    .lobby-map-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+    .lobby-map-list { display: flex; flex-direction: column; gap: 2px; }
+    .lobby-map-list:last-child { flex: 1; overflow-y: auto; }
     .lobby-map-item {
       display: flex; align-items: center; gap: 10px; padding: 7px 12px; cursor: pointer;
       border: 1px solid transparent; border-radius: 3px; font-size: 13px; transition: background .15s; white-space: nowrap;
@@ -70,7 +71,7 @@
     .lobby-chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .lobby-chip { display: flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 8px; background: rgba(255,255,255,.04); border-radius: 3px; }
     .lobby-swatch { width: 12px; height: 12px; border-radius: 2px; flex: none; }
-    .lobby-controls { flex: 0 0 220px; display: flex; flex-direction: column; gap: 14px; padding: 16px 0; border-left: 1px solid var(--line); padding-left: 24px; overflow-y: auto; }
+    .lobby-controls { flex: 0 0 300px; display: flex; flex-direction: column; gap: 14px; padding: 16px 0; border-left: 1px solid var(--line); padding-left: 24px; overflow: hidden; }
     .lobby-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .lobby-naam { font: inherit; font-size: 13px; color: var(--cream); background: #171510; border: 1px solid var(--line); padding: 4px 8px; border-radius: 3px; width: 100%; max-width: 160px; }
     .lobby-naam::placeholder { color: var(--dim); opacity: .6; }
@@ -86,8 +87,77 @@
     #lobby:not(.host) .lobby-map-item:hover { background: none; }
     #lobby:not(.host) .lobby-map-item.active { border-color: var(--line); }
     #lobby:not(.host) .lobby-col select,
-    #lobby:not(.host) .lobby-col input[type="checkbox"] { pointer-events: none; opacity: .6; }
+    #lobby:not(.host) .lobby-col input[type="checkbox"],
+    #lobby:not(.host) .lobby-col input[type="range"] { pointer-events: none; opacity: .6; }
+    #lobby:not(.host) .lobby-local input[type="range"] { pointer-events: auto; opacity: 1; }
+    .lobby-range { display: flex; align-items: center; gap: 6px; }
+    .lobby-range input[type="range"] { flex: 1; accent-color: var(--red); height: 4px; cursor: pointer; }
+    .range-val { min-width: 36px; text-align: right; color: var(--cream); font-size: 12px; }
     #lobby-mode-label[hidden] { display: none; }
+    /* ---------- Campagne ---------- */
+    .lobby-campaign-btn {
+      font: 400 11px/1 "Black Ops One", Impact, sans-serif; letter-spacing: 2px;
+      color: var(--gold); background: none; border: 1px solid var(--gold); padding: 5px 12px;
+      cursor: pointer; border-radius: 3px; transition: background .15s, color .15s;
+    }
+    .lobby-campaign-btn.active { background: var(--gold); color: var(--bg); }
+    .lobby-campaign-btn:hover { filter: brightness(1.15); }
+    #lobby:not(.host) .lobby-campaign-btn { pointer-events: none; opacity: .5; }
+    /* campagne-mapselector in de linkerkolom */
+    .campaign-map-select { display: flex; flex-direction: column; gap: 2px; }
+    .campaign-map-select .cm-row {
+      display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+      border-radius: 3px; background: rgba(255,255,255,.03); cursor: pointer; font-size: 13px;
+    }
+    .campaign-map-select .cm-row:hover { background: rgba(255,255,255,.07); }
+    .campaign-map-select .cm-row.off { opacity: .35; pointer-events: none; }
+    .campaign-map-select .cm-cb { accent-color: var(--red); width: 15px; height: 15px; cursor: pointer; margin: 0; flex: none; }
+    .campaign-map-select .cm-year { color: var(--dim); min-width: 32px; font-size: 11px; }
+    .campaign-map-select .cm-name { flex: 1; }
+    .campaign-map-select .cm-tb {
+      display: flex; align-items: center; gap: 5px; padding: 5px 8px;
+      font-size: 11px; color: var(--gold); letter-spacing: 1px;
+    }
+    #lobby:not(.host) .campaign-map-select .cm-cb { pointer-events: none; opacity: .6; }
+    .campaign-overlay {
+      position: fixed; inset: 0; z-index: 20; background: rgba(10,8,6,.92);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 10px; padding: 24px;
+    }
+    .campaign-overlay[hidden] { display: none; }
+    .campaign-overlay .co-title {
+      font: 400 36px/1 "Black Ops One", Impact, sans-serif; letter-spacing: 5px; color: var(--gold);
+    }
+    .campaign-overlay .co-sub {
+      font: 400 16px/1.3 "Special Elite", "Courier New", monospace; color: var(--cream); margin-bottom: 12px;
+    }
+    .campaign-overlay .co-scores {
+      display: flex; gap: 24px; margin: 10px 0;
+    }
+    .campaign-overlay .co-player {
+      display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 80px;
+    }
+    .campaign-overlay .co-player .name { font-size: 14px; color: var(--cream); }
+    .campaign-overlay .co-player .pts { font: 400 32px/1 "Black Ops One", Impact, sans-serif; color: var(--gold); }
+    .campaign-overlay .co-player .pts.lead { color: var(--red); }
+    .campaign-overlay .co-next {
+      font: 400 14px/1 "Black Ops One", Impact, sans-serif; letter-spacing: 2px; color: var(--dim); margin-top: 10px;
+    }
+    .campaign-overlay .co-history {
+      display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 13px; text-align: left;
+    }
+    .campaign-overlay .co-history .ch-row { display: flex; gap: 10px; align-items: center; }
+    .campaign-overlay .co-history .ch-map { min-width: 160px; color: var(--dim); }
+    .campaign-overlay .co-history .ch-result { color: var(--cream); }
+    .campaign-overlay .co-winner {
+      font: 400 48px/1 "Black Ops One", Impact, sans-serif; letter-spacing: 6px; color: var(--red);
+      margin-top: 10px;
+    }
+    .campaign-label {
+      position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+      font: 400 12px/1 "Black Ops One", Impact, sans-serif; letter-spacing: 2px;
+      color: var(--gold); opacity: .8; pointer-events: none; white-space: nowrap; z-index: 5;
+    }
     .lobby-guest-label { display: none; font-size: 11px; color: var(--dim); letter-spacing: 1px; font-family: "Black Ops One", Impact, sans-serif; }
     #lobby:not(.host) .lobby-guest-label { display: block; }
     @media (max-width: 700px) {
@@ -143,7 +213,7 @@
   <!-- Lobby: kaartlijst, briefing, spelers en instellingen (shell.js vult alles) -->
   <section id="lobby" hidden>
     <div class="lobby-body">
-      <div class="lobby-maps"><h2>VELDSLAGEN</h2><div class="lobby-map-list" id="lobby-map-list"></div></div>
+      <div class="lobby-maps" id="lobby-maps"><h2>TUNNELER-STYLE</h2><div class="lobby-map-list" id="lobby-map-list-tunneler"></div><h2>VELDSLAGEN</h2><div class="lobby-map-list" id="lobby-map-list"></div></div>
       <div class="lobby-brief" id="lobby-brief"></div>
       <div class="lobby-controls" id="lobby-controls">
         <div class="lobby-guest-label">GAST — de host kiest de slag</div>
@@ -167,12 +237,15 @@
       </div>
     </div>
   </section>
+  <!-- Campagne-overlay: tussenstand tussen maps en eindscherm -->
+  <div class="campaign-overlay" id="campaign-overlay" hidden></div>
   <!-- Het speelveld en het zijpaneel; de stijl van de kaart (zomer, winter, woestijn) staat in
        data-style op <body> en kiest het thema (styles/*.css) en de tekenmodule (styles/*.js) -->
   <main class="view" id="view">
     <div class="panel" id="panel">
       <canvas id="game"></canvas>
       <div class="panel-label" id="panel-label"></div>
+      <div class="campaign-label" id="campaign-label" hidden></div>
       <div class="overlay" id="overlay"><div class="big">VERBINDEN</div><div class="small">radioverbinding maken…</div></div>
     </div>
     <div class="caution"></div>

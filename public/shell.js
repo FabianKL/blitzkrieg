@@ -54,7 +54,7 @@ for (const m of G.MAP_MENU) {
   item.dataset.id = m.id;
   item.innerHTML = `<span class="si">${icon}</span><span class="yr">${m.year}</span><span class="mn">${m.name}</span>`;
   if (built) item.addEventListener('click', () => { sendConfig(m.id); });
-  $('lobby-map-list').append(item);
+  $(m.cat === 'tunneler' ? 'lobby-map-list-tunneler' : 'lobby-map-list').append(item);
 }
 
 // Grootte-dropdown
@@ -110,8 +110,8 @@ for (const r of G.ROUND_OPTIONS) {
 }
 $('lobby-rounds').addEventListener('change', () => { sendConfig(); $('lobby-rounds').blur(); });
 
-// Instellingen opbouwen in kolommen: toggles → checkboxes, rest → selects
-const OPTIES_KEYS = new Set(['stormFreq']);
+// Instellingen opbouwen in kolommen: toggles → checkboxes, ranges → sliders, rest → selects
+const OPTIES_KEYS = new Set(['stormFreq', 'speed']);
 for (const [key, def] of Object.entries(G.LOBBY_SETTINGS)) {
   const col = def.type === 'toggle' || OPTIES_KEYS.has(key)
     ? $('lobby-col-opties') : $('lobby-col-voorraden');
@@ -126,6 +126,18 @@ for (const [key, def] of Object.entries(G.LOBBY_SETTINGS)) {
     cb.checked = String(def.default) === cb.dataset.on;
     cb.addEventListener('change', () => sendConfig());
     label.append(cb, ` ${def.label}`);
+    col.append(label);
+  } else if (def.type === 'range') {
+    const label = document.createElement('label');
+    label.className = 'lobby-range';
+    const range = document.createElement('input');
+    range.type = 'range'; range.id = `set-${key}`;
+    range.min = def.min; range.max = def.max; range.step = def.step;
+    range.value = def.default;
+    const val = document.createElement('span');
+    val.className = 'range-val'; val.textContent = `${def.default}${def.unit || ''}`;
+    range.addEventListener('input', () => { val.textContent = `${range.value}${def.unit || ''}`; sendConfig(); });
+    label.append(`${def.label} `, range, val);
     col.append(label);
   } else {
     const label = document.createElement('label');
@@ -154,6 +166,20 @@ for (const [key, def] of Object.entries(G.LOBBY_SETTINGS)) {
   label.append(cb, ' Zicht');
   $('lobby-col-opties').append(label);
 }
+// Zoomslider (lokale instelling, niet naar de server)
+{
+  const label = document.createElement('label');
+  label.className = 'lobby-range lobby-local';
+  const range = document.createElement('input');
+  range.type = 'range'; range.id = 'set-zoom';
+  range.min = CAMERA_ZOOM.min; range.max = CAMERA_ZOOM.max; range.step = CAMERA_ZOOM.step;
+  range.value = CAMERA_ZOOM.default;
+  const val = document.createElement('span');
+  val.className = 'range-val'; val.textContent = `${CAMERA_ZOOM.default}×`;
+  range.addEventListener('input', () => { val.textContent = `${Number(range.value).toFixed(1)}×`; });
+  label.append('Zoom ', range, val);
+  $('lobby-col-opties').append(label);
+}
 // Naam
 $('lobby-naam').value = savedName;
 $('lobby-naam').addEventListener('input', () => {
@@ -161,6 +187,80 @@ $('lobby-naam').addEventListener('input', () => {
   try { localStorage.setItem(NAME_KEY, name); } catch {}
   game.send({ t: 'naam', name });
 });
+
+// Campagne-toggle (host only)
+let campaignOn = false;
+// Welke maps zijn geselecteerd voor de campagne (alleen WW2-maps, geen tunneler/verborgen)
+const campaignAllMaps = G.MAP_MENU.filter((m) => m.cat !== 'tunneler' && !G.MAPS[m.id]?.hidden && Object.hasOwn(G.MAPS, m.id));
+let campaignSelected = new Set(G.CAMPAIGN.maps);
+{
+  const btn = document.createElement('button');
+  btn.className = 'lobby-campaign-btn'; btn.id = 'lobby-campaign';
+  btn.textContent = 'CAMPAGNE';
+  btn.addEventListener('click', () => {
+    campaignOn = !campaignOn;
+    btn.classList.toggle('active', campaignOn);
+    syncCampaignLobby();
+    sendConfig();
+    btn.blur();
+  });
+  $('lobby-controls').querySelector('.lobby-col')?.before(btn);
+}
+
+function syncCampaignLobby() {
+  const maps = $('lobby-maps');
+  const brief = $('lobby-brief');
+  const existing = $('campaign-map-select');
+  if (existing) existing.remove();
+
+  if (!campaignOn) {
+    // gewone modus: maplijst en briefing tonen
+    if (maps) maps.style.display = '';
+    if (brief) brief.style.display = '';
+    return;
+  }
+
+  // campagnemodus: briefing verbergen, normale maplijst verbergen
+  if (maps) maps.style.display = 'none';
+  if (brief) brief.style.display = 'none';
+
+  // campagne-mapselector in de plek van de maplijst
+  const wrap = document.createElement('div');
+  wrap.className = 'campaign-map-select'; wrap.id = 'campaign-map-select';
+  wrap.style.cssText = 'flex: 1; min-height: 0; overflow-y: auto; padding: 16px 0;';
+  const title = document.createElement('h2');
+  title.style.cssText = 'margin: 0 0 10px; font: 400 13px/1 "Black Ops One", Impact, sans-serif; letter-spacing: 3px; color: var(--dim);';
+  title.textContent = 'CAMPAGNE — KIES JE VELDSLAGEN';
+  wrap.append(title);
+
+  for (const m of campaignAllMaps) {
+    const rules = G.MAPS[m.id];
+    const row = document.createElement('label');
+    row.className = `cm-row${rules ? '' : ' off'}`;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.className = 'cm-cb'; cb.checked = campaignSelected.has(m.id);
+    cb.dataset.mapId = m.id;
+    cb.addEventListener('change', () => {
+      if (cb.checked) campaignSelected.add(m.id);
+      else if (campaignSelected.size > 3) campaignSelected.delete(m.id);
+      else { cb.checked = true; return; }
+      sendConfig();
+    });
+    row.innerHTML = `<span class="cm-year">${m.year}</span><span class="cm-name">${esc(rules?.name || m.name)}</span>`;
+    row.prepend(cb);
+    wrap.append(row);
+  }
+
+  // tiebreaker (altijd, niet selecteerbaar)
+  const tbRules = G.MAPS[G.CAMPAIGN.tiebreaker];
+  const tb = document.createElement('div');
+  tb.className = 'cm-tb';
+  tb.textContent = `⚑ ${tbRules?.name || 'Tunneler Classic'} — bij gelijkspel`;
+  wrap.append(tb);
+
+  // voeg het in op de plek van de maplijst (vóór de briefing)
+  brief.before(wrap);
+}
 
 // START
 $('lobby-start').addEventListener('click', () => { game.send({ t: 'start' }); $('lobby-start').blur(); });
@@ -178,7 +278,7 @@ function sendConfig(mapOverride) {
       ? Number(el.checked ? el.dataset.on : el.dataset.off)
       : Number(el.value);
   }
-  game.send({
+  const msg = {
     t: 'cfg',
     map: mapOverride || game.mapId,
     size: $('lobby-size').value,
@@ -186,7 +286,10 @@ function sendConfig(mapOverride) {
     playerCount: Number($('lobby-playercount').value),
     gameMode: $('lobby-mode').value,
     settings,
-  });
+    campaign: campaignOn,
+  };
+  if (campaignOn) msg.campaignMaps = campaignAllMaps.filter((m) => campaignSelected.has(m.id)).map((m) => m.id);
+  game.send(msg);
 }
 
 // ---------- Oude bar-menu's (bewaard voor compatibiliteit, altijd verborgen) ----------
@@ -241,6 +344,8 @@ function showView() {
   import(`/styles/${next}.js`).then((mod) => {
     if (style === next) {
       view = mod.default(game);
+      const lobbyZoom = Number($('set-zoom')?.value);
+      if (Number.isFinite(lobbyZoom) && lobbyZoom > 0) view.setZoom(lobbyZoom);
       game.triggerMirage = () => view?.triggerMirage();
     }
   });
@@ -341,8 +446,10 @@ function updatePlayers() {
 
 function syncLobbyControls(isHost) {
   // actieve kaart markeren
-  for (const item of $('lobby-map-list').children) {
-    item.classList.toggle('active', item.dataset.id === game.mapId);
+  for (const list of [$('lobby-map-list-tunneler'), $('lobby-map-list')]) {
+    for (const item of list.children) {
+      item.classList.toggle('active', item.dataset.id === game.mapId);
+    }
   }
   // dropdowns syncen met de server
   if ($('lobby-size').value !== game.size) $('lobby-size').value = game.size;
@@ -361,9 +468,37 @@ function syncLobbyControls(isHost) {
     if (el.type === 'checkbox') {
       el.checked = String(val) === el.dataset.on;
     } else {
-      if (el.value !== String(val)) el.value = String(val);
+      if (el.value !== String(val)) {
+        el.value = String(val);
+        const valSpan = el.parentElement?.querySelector('.range-val');
+        const def = G.LOBBY_SETTINGS[key];
+        if (valSpan && def?.unit) valSpan.textContent = `${val}${def.unit}`;
+      }
     }
   }
+  // campagne-toggle en mapselectie syncen (gasten volgen de host)
+  const serverCampaign = !!game.campaignOn;
+  let campaignChanged = false;
+  if (campaignOn !== serverCampaign) {
+    campaignOn = serverCampaign;
+    $('lobby-campaign')?.classList.toggle('active', campaignOn);
+    campaignChanged = true;
+  }
+  if (game.campaignMaps) {
+    const serverSet = new Set(game.campaignMaps);
+    if (campaignSelected.size !== serverSet.size || [...campaignSelected].some((id) => !serverSet.has(id))) {
+      campaignSelected = serverSet;
+      campaignChanged = true;
+    }
+  }
+  if (campaignChanged) syncCampaignLobby();
+  // zorg dat de layout altijd klopt (maps/briefing verborgen in campagnemodus)
+  const maps = $('lobby-maps'), brief = $('lobby-brief');
+  if (maps) maps.style.display = campaignOn ? 'none' : '';
+  if (brief) brief.style.display = campaignOn ? 'none' : '';
+  // in campagnemodus: rondes-selector verbergen (de campagne telt zelf)
+  const rl = $('lobby-rounds-label');
+  if (rl) rl.style.display = campaignOn ? 'none' : '';
   // host-klasse: gasten kunnen niets aanpassen
   $('lobby').classList.toggle('host', isHost);
 }
@@ -388,6 +523,7 @@ function update() {
   }
 
   // titel
+  const cp = game.campaign;
   const size = inLobby ? ` · ${G.MAP_SIZES[game.size]?.label.toLowerCase() ?? game.size}` : '';
   const header = `— ${rules.header || rules.name || ''}`;
   if ($('header').textContent !== header + size) { $('header').textContent = header + size; document.title = `BLITZKRIEG ${header}`; }
@@ -398,10 +534,101 @@ function update() {
   if ($('map').value !== game.mapId) $('map').value = game.mapId;
   if ($('size').value !== game.size) $('size').value = game.size;
   for (const opt of $('size').options) opt.disabled = G.MAP_SIZES[opt.value].maxPlayers < players && opt.value !== game.size;
+
+  // campagne-label in het speelveld
+  const clabel = $('campaign-label');
+  if (clabel) {
+    if (cp && !inLobby) {
+      const mapNum = cp.cur + 1;
+      const total = cp.maps.length;
+      const mapName = (G.MAPS[cp.maps[cp.cur]]?.name || '').toUpperCase();
+      clabel.textContent = cp.tb && cp.cur === cp.maps.length - 1
+        ? `BESLISSING — ${mapName}`
+        : `MAP ${mapNum}/${total} — ${mapName}`;
+      clabel.hidden = false;
+    } else {
+      clabel.hidden = true;
+    }
+  }
+
+  // campagne-overlay: tussenstand bij mapwisseling (phase === 'over') en campagne-einde
+  updateCampaignOverlay();
+
   if (game.message && game.tick < game.message.until) { $('info').textContent = game.message.text; return; }
   $('info').textContent = '';
 }
 setInterval(update, 500);
+
+// Campagne-overlay: tussenstand tussen maps en eindscherm
+let lastOverlayState = '';
+function updateCampaignOverlay() {
+  const el = $('campaign-overlay');
+  if (!el) return;
+  const cp = game.campaign;
+  const phase = game.game?.phase;
+
+  // toon de overlay als het spel 'over' is en er een campagne loopt
+  if (!cp || phase !== 'over') { el.hidden = true; lastOverlayState = ''; return; }
+
+  // voorkom herhaald opbouwen van dezelfde content
+  const stateKey = `${cp.cur}-${phase}-${JSON.stringify(cp.scores)}`;
+  if (stateKey === lastOverlayState) return;
+  lastOverlayState = stateKey;
+
+  const done = cp.cur >= cp.maps.length - 1;
+  const isTiebreaker = cp.tb && cp.cur === cp.maps.length - 1;
+  const scores = cp.scores || {};
+  const maxScore = Math.max(0, ...Object.values(scores));
+  const winners = Object.entries(scores).filter(([, v]) => v === maxScore);
+  const tied = winners.length > 1;
+
+  let h = '';
+  if (done && !tied) {
+    // campagne voorbij: eindscherm
+    const winnerId = Number(winners[0][0]);
+    const winnerName = game.names.get(winnerId) || `Speler ${winnerId + 1}`;
+    h += `<div class="co-title">CAMPAGNE GEWONNEN</div>`;
+    h += `<div class="co-winner">${esc(winnerName).toUpperCase()}</div>`;
+  } else if (isTiebreaker) {
+    h += `<div class="co-title">GELIJKSPEL</div>`;
+    h += `<div class="co-sub">Beslissingsronde op ${esc(G.MAPS[G.CAMPAIGN.tiebreaker]?.name || 'Tunneler Classic')}</div>`;
+  } else {
+    // tussenstand
+    const nextIdx = cp.cur + 1;
+    const nextMapId = cp.maps[nextIdx];
+    const nextName = G.MAPS[nextMapId]?.name || nextMapId;
+    h += `<div class="co-title">TUSSENSTAND</div>`;
+    h += `<div class="co-sub">Map ${cp.cur + 1} van ${cp.maps.length} gespeeld</div>`;
+    if (nextMapId) h += `<div class="co-next">VOLGENDE: ${esc(nextName).toUpperCase()}</div>`;
+  }
+
+  // scores
+  h += '<div class="co-scores">';
+  for (const [id] of game.tanks) {
+    const name = game.names.get(id) || `Speler ${id + 1}`;
+    const pts = scores[id] ?? 0;
+    const lead = pts === maxScore && pts > 0;
+    h += `<div class="co-player"><span class="name">${esc(name)}</span><span class="pts${lead ? ' lead' : ''}">${pts}</span></div>`;
+  }
+  h += '</div>';
+
+  // geschiedenis
+  if (cp.history?.length) {
+    h += '<div class="co-history">';
+    for (const entry of cp.history) {
+      const mapName = G.MAPS[entry.mapId]?.name || entry.mapId;
+      const results = (entry.rounds || []).map((w) => {
+        if (w === -1) return 'gelijk';
+        return esc(game.names.get(w) || `Speler ${w + 1}`);
+      }).join(', ');
+      h += `<div class="ch-row"><span class="ch-map">${esc(mapName)}</span><span class="ch-result">${results || '—'}</span></div>`;
+    }
+    h += '</div>';
+  }
+
+  el.innerHTML = h;
+  el.hidden = false;
+}
 
 // Simpele HTML-escaping
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }

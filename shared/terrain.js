@@ -1,7 +1,7 @@
 // Wat de kaart verandert, op de server en in de browser precies hetzelfde: graven, sporen en
 // vervagen, planten en gebouwen wegschieten, ijs en dooi, en de veranderingen door het weer en
 // de gevaren (artillerie, brand, puin, de brug).
-import { FELL, T, TRACK_ERASER, BUILDING as BUILDING_CFG } from './config.js';
+import { FELL, INDESTRUCTIBLE, ROW, T, TRACK_ERASER, BUILDING as BUILDING_CFG } from './config.js';
 import { growBox, BASE_H, BASE_W, BUILDING, CLASS, CLASSES, DIRT, DOOR_CLEAR, EMPTY, H, ICE_B, ICE_BH, ICE_BW, MASKS, TICK_RATE, TRACK_ONE, VEG, W, WATER, inBounds, isIce, mulberry32, reachable, trackStage } from './world.js';
 
 // Een kogel raakt (x, y). Is dat een plant of gebouw, dan één treffer minder. Bij 0:
@@ -14,6 +14,7 @@ export function hitObstacle(w, x, y, onFell) {
   const i = y * W + x, kind = w.map[i];
   if (kind !== VEG && kind !== BUILDING) return false;
   const id = w.veg[i] - 1;
+  if (w.vegHp[id] === INDESTRUCTIBLE) return false;
   if (--w.vegHp[id] > 0) return false;
   const fell = (c) => {
     w.veg[c] = 0;
@@ -45,7 +46,50 @@ export function hitObstacle(w, x, y, onFell) {
     }
     if (onFell) onFell(c % W, (c / W) | 0);
   }
+  if (kind === BUILDING && w.rows) updateRowEdges(w, id, onFell);
   return true;
+}
+
+// ---------- Breukranden van huizenrijen ----------
+// Als een rijdeel kapotgaat, verschijnt er een breukrand naar elk staand buurgebouw:
+// de celkolom direct naast de buurmuur wordt weer BUILDING (het restje dak dat er als
+// obstakel blijft staan). Die cellen horen bij de STAANDE buurman (via veg/vegCells),
+// zodat ze automatisch meevallen als die buurman later ook kapotgaat.
+function updateRowEdges(w, destroyedId, onFell) {
+  for (const row of w.rows) {
+    const idx = row.parts.indexOf(destroyedId);
+    if (idx < 0) continue;
+    if (idx > 0) recalcEdge(w, row, idx - 1, idx, onFell);
+    if (idx < row.parts.length - 1) recalcEdge(w, row, idx, idx + 1, onFell);
+    return;
+  }
+}
+function recalcEdge(w, row, leftIdx, rightIdx, onFell) {
+  const leftId = row.parts[leftIdx], rightId = row.parts[rightIdx];
+  const leftAlive = w.vegHp[leftId] > 0, rightAlive = w.vegHp[rightId] > 0;
+  if (leftAlive === rightAlive) return; // beide heel of beide puin: geen rand
+  const ps = row.partSize || ROW.partSize, rw = ROW.roofWidth;
+  const standingId = leftAlive ? leftId : rightId;
+  const deadIdx = leftAlive ? rightIdx : leftIdx;
+  const [ox, oy] = row.origins[deadIdx];
+  // richting: horizontale rij (dx > dy) of verticale (dy > dx)
+  const [lx, ly] = row.origins[leftIdx], [rx, ry] = row.origins[rightIdx];
+  const horiz = Math.abs(rx - lx) >= Math.abs(ry - ly);
+  const fromStart = leftAlive; // dakrand zit aan de kant van de levende buur
+  for (let col = 0; col < rw; col++) {
+    for (let d = 0; d < ps; d++) {
+      const cx = horiz ? (fromStart ? ox + col : ox + ps - 1 - col) : ox + d;
+      const cy = horiz ? oy + d : (fromStart ? oy + col : oy + ps - 1 - col);
+      if (!inBounds(cx, cy)) continue;
+      const i = cy * W + cx;
+      if (w.map[i] !== DIRT) continue; // al een obstakel of water: laat staan
+      w.map[i] = BUILDING;
+      w.veg[i] = standingId + 1;
+      w.scar[i] = 0;
+      w.vegCells[standingId].push(i);
+      if (onFell) onFell(cx, cy);
+    }
+  }
 }
 
 // Vak b en de vakken direct ernaast worden een wak. onChange(x, y) per cel die water wordt.

@@ -18,4 +18,5 @@ export default {
   bulletsDig: true,
   minimap: false,
   tunnelColor: '#6e5430',
+  tracer: ['rgba(255, 30, 10, 0)', 'rgba(255, 50, 20, 1)', 0xff2010],
 };
