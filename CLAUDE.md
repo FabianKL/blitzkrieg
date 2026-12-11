@@ -1,12 +1,15 @@
 # BLITZKRIEG — werkafspraken voor Claude
 
 Tankspel voor 2–4 spelers in het lokale netwerk, gebaseerd op het oude Tunneler, met 10 WO II-maps.
-De eigenaar speelt het met vrienden (die niet cheaten). **Lees eerst `README.md`**: spelregels,
-maps, starten, testen, bestandsoverzicht en de bewuste afwijkingen van de spec staan daar.
+De eigenaar speelt het met vrienden (die niet cheaten). **Lees eerst `README.md`** voor een
+overzicht; de volledige documentatie staat in `docs/`:
 
-**De spelspecificatie staat in `docs/SPEC-blitzkrieg.md`** (§1–§13). Alle spelregels, maps,
-tanks en beslissingen staan daarin. Openstaande punten en bugs staan in
-`docs/open-punten.md`.
+- **[docs/ARCHITECTUUR.md](docs/ARCHITECTUUR.md)** — technische architectuur en bestandsoverzicht
+- **[docs/ontwikkelen.md](docs/ontwikkelen.md)** — lokaal draaien, debuggen, testen, uitbreiden
+- **[docs/deployment.md](docs/deployment.md)** — Azure Container Apps
+- **[docs/uiterlijk.md](docs/uiterlijk.md)** — het look-systeem per map
+- **[docs/SPEC-blitzkrieg.md](docs/SPEC-blitzkrieg.md)** (§1–§13) — de spelspecificatie
+- **[docs/open-punten.md](docs/open-punten.md)** — openstaande beslissingen en bugs
 
 ## Taal en stijl
 - Alles in het **Nederlands**: commentaar, teksten in het spel, testnamen, commitberichten, en je
@@ -21,51 +24,21 @@ tanks en beslissingen staan daarin. Openstaande punten en bugs staan in
   één kaart horen (gevaar, schaars middel, meter, weer) staan in het bestand van die kaart in
   `shared/maps/`.
 
-## Architectuur in het kort
+## Architectuur
+
+Zie [docs/ARCHITECTUUR.md](docs/ARCHITECTUUR.md) voor de volledige architectuur en het
+bestandsoverzicht. De kernpunten:
+
 - **De server is de baas** (`server/server.js`, 30 ticks/s). De browser rekent dezelfde regels mee
-  (`shared/game.js` geeft door uit `world.js`, `terrain.js`, `movement.js`, `codec.js`, `mapgen.js`;
-  `shared/client-sim.js` verwerkt de berichten). Alles in `shared/` draait op server én client en moet
-  **deterministisch** zijn: geen `Math.random()`, geen tijd, alleen gegevens die beide kanten hebben.
-  Toeval (gevaren, droppings, kaartseed) zit op de server (`server/hazards.js`) en gaat als gebeurtenis mee.
-- **Kaartgrootte is live**: `G.W`/`G.H` zijn `let`-exports die `setMapSize` verandert. De server doet
-  `useRoom(room)` voordat hij met een kaart werkt. In de browser zet `loadMap` de maat.
-- **Eén spelpagina**: `public/index.html` + `shell.js` houden de verbinding, de menu's, het speelveld
-  en het zijpaneel. De stijl van de kaart (`style` in het kaartbestand: zomer, winter, woestijn) is
-  een tekenmodule `public/styles/<stijl>.js` met een thema `<stijl>.css` (op `body[data-style]`).
-  Bij een kaart met een andere stijl ruimt `shell.js` de weergave op (`view.destroy()`: beeldlus,
-  renderer, WebGL-context) en start hij de nieuwe op een nieuw canvas. Geen iframe meer.
-- **Weergave**: `public/world-view.js` doet alles wat de stijlen gemeen hebben: zicht en mist,
-  hints en tanks. De grond tekent `public/view/ground-gpu.js` op de videokaart (één mesh met een eigen
-  shader en texturen van 1 pixel per cel), bomen en rotsen `public/view/objects-view.js` (sprites uit
-  de atlas van de stijl), bruggen `public/view/bridges-view.js`; het zijpaneel (minikaart, legenda, tankkaart) staat
-  in `public/view/side-panel.js`, gevaren en laadplekken in beeld in `public/view/hazards-view.js`, sneeuw, stuifzand, regen en bliksem in
-  `public/view/weather-view.js`. Tekenen gaat met **PixiJS** in
-  lagen (`L` in `startWorld`); de gamestate is de enige bron, de weergave leest hem elk frame uit.
-  Bases en tanks (en de getekende objecten als er geen atlas is) worden met Canvas 2D één keer
-  getekend en als texture gebruikt. Een stijl levert alleen `surface` (details van de grond), tanks
-  (zonder schaduw), bases, effecten en
-  een korte tekst in het speelveld (`label`); de tankkaart zit in `view/side-panel.js`, de tanks in
-  beeld in `view/tanks-view.js`.
-- **Uiterlijk per map**: `LOOK` in `shared/config.js` en `look` in het kaartbestand (kleurfilter, grondtextuur,
-  weerdeeltjes, lichtbron, vignet, ijs). Alleen voor de weergave; zie README "Uiterlijk per map".
-- **Assets**: sprites en texturen staan in `public/assets/` (`manifest.json` is de bron, `LEESMIJ.md`
-  zegt wat er is). `public/assets.js` laadt alleen wat in het manifest staat; ontbreekt iets, dan
-  tekent de weergave het procedureel of zoals vroeger.
-- **Geluid**: `public/audio.js` (Tone.js) speelt alle geluidseffecten: synthese voor motor,
-  rupsbanden, hints en UI; pooling voor kanonschoten en inslagen; ambiënt voor weer
-  (regen, wind, storm, donder). `shell.js` roept `audio.onEvent(e, game)` aan bij elke
-  gebeurtenis; `world-view.js` roept `audio.setWeather()` en `audio.update()` aan elk frame.
-  Getallen in `SOUND` (config.js). Tone.js wordt als UMD-script geladen in `index.html`.
-- **Effecten verraden niets**: mondingsvuur, splinters, flipbook-effecten, lichtvlekjes en kogels van
-  anderen alleen als je ze scherp ziet; waterplanten die op een tunnel verdwijnen alleen waar je zicht hebt; geluiden lopen via de richtingshints. Effecten mogen `Math.random()` gebruiken (alleen browser).
-- **Wegen**: de kaartmaker geeft de middellijnen mee (`roads`, alleen weergave; de cellen blijven de
-  echte weg) en de server stuurt ze in het instapbericht (`rd`). `public/view/roads.js` maakt er een
-  veld van voor de grondshader. Bruggen idem (`bridges` met middellijn, breedte en cellen; `br` in
-  het instapbericht): `public/view/bridges-view.js` legt er sprites op, het water loopt eronder door.
-- **Kaartmaker**: `shared/mapgen.js` plaatst eerst de bases, dan de vaste kenmerken, en vult daarna
-  het terrein tot de percentages. Lukt een poging niet, dan probeert hij het opnieuw met een andere
-  seed. Bij krappe kaarten worden de regels stap voor stap versoepeld: eerst de vensterregel, dan de
-  afstand tot de rivier, dan de uitrijstrook.
+  (`shared/client-sim.js` verwerkt de berichten). Alles in `shared/` draait op server én client en
+  moet **deterministisch** zijn: geen `Math.random()`, geen tijd. Toeval zit op de server
+  (`server/hazards.js`) en gaat als gebeurtenis mee.
+- **Kaartgrootte is live**: `G.W`/`G.H` zijn `let`-exports die `setMapSize` verandert. De server
+  doet `useRoom(room)` voordat hij met een kaart werkt; in de browser zet `loadMap` de maat.
+- **Eén spelpagina**: `public/index.html` + `shell.js`. Bij een andere stijl ruimt `shell.js` de
+  weergave op (`view.destroy()`) en start de nieuwe op een nieuw canvas.
+- **Effecten verraden niets**: mondingsvuur, splinters en kogels van anderen alleen als je ze scherp
+  ziet; geluiden lopen via de richtingshints. Effecten mogen `Math.random()` gebruiken (alleen browser).
 
 ## Keuzes van de eigenaar (niet terugdraaien zonder te vragen)
 - Tunnels en sporen blijven tussen rondes liggen. De kaart blijft het hele spel dezelfde.
@@ -153,6 +126,9 @@ tanks en beslissingen staan daarin. Openstaande punten en bugs staan in
   merkt er niets van. Getallen in `TOUCH` (config.js).
 
 ## Werken en testen
+
+Zie [docs/ontwikkelen.md](docs/ontwikkelen.md) voor de volledige ontwikkelaarsgids. De kernpunten:
+
 - `npm start` draait op poort 3000; dat gebruikt de eigenaar zelf. Previews in Claude Code draaien op
   **poort 3100** (`.claude/launch.json`, die staat niet in git: zie hieronder). Gebruik nooit poort
   3000 voor je eigen server.
@@ -170,14 +146,8 @@ tanks en beslissingen staan daarin. Openstaande punten en bugs staan in
   dichterbij, `?fps=1` toont fps en rekentijd. In een verborgen previewvenster tekent de browser bijna
   niet: meet dan met `blitzView.bench()` in de console.
 - Omgevingsvariabelen heten nog `TUNNELER_SEED`, `TUNNELER_ROUNDS_TO_WIN` en `TUNNELER_WEATHER_SCALE`.
-- Azure-uitrol: `tools/deploy-azure.ps1` (PowerShell 7+) bouwt en publiceert in ACR en deployt Bicep;
-  het vraagt een expliciet abonnements-ID en laat Azure CLI geheimen verborgen opvragen, of leest
-  alle waarden met `-ConfigFile` uit JSON buiten de repo (`infra/deploy-input.example.json` is het
-  veilige voorbeeld). Het echte invoerbestand bevat leesbare geheimen en mag nooit in git komen.
-  `-WhatIf` doet geen Azure-aanroepen. `pwsh -NoProfile -File .\tests\deploy-azure.ps1` compileert de echte
-  Bicep-template en test de uitrol met een nagebootste Azure CLI, zonder cloudresources.
-  Een echte uitrol maakt betaalde resources en onderbreekt mogelijk een spel; voer die alleen op
-  uitdrukkelijk verzoek van de eigenaar uit.
+- Azure-uitrol: zie [docs/deployment.md](docs/deployment.md). Een echte uitrol maakt betaalde
+  resources en onderbreekt mogelijk een spel; voer die alleen op uitdrukkelijk verzoek van de eigenaar uit.
 
 `.claude/launch.json` (niet in git) voor de preview:
 ```json
