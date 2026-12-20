@@ -20,7 +20,7 @@ const MIME = {
   '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8',
 };
-const ALLOWED = [path.join(ROOT, 'public'), path.join(ROOT, 'shared')];
+const ALLOWED = [path.join(ROOT, 'public'), path.join(ROOT, 'shared'), path.join(ROOT, 'sandbox')];
 // Pakketten voor de weergave (PixiJS e.d.), rechtstreeks uit node_modules: alleen deze bestanden.
 // De stijlpagina's koppelen de namen eraan met een import map.
 const VENDOR = {
@@ -36,6 +36,7 @@ const VENDOR = {
 const PAGES = {
   '/': 'public/index.html',
   '/retro': 'public/retro.html',
+  '/sandbox': 'sandbox/index.html',
 };
 const server = http.createServer((req, res) => {
   if (auth.handleHttp(req, res)) return;
@@ -43,7 +44,7 @@ const server = http.createServer((req, res) => {
   try { urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { urlPath = '/'; }
   // een nul-byte in het pad laat fs.readFile meteen een fout gooien (niet via de callback)
   if (urlPath.includes('\0')) { res.writeHead(404); res.end(); return; }
-  const rel = VENDOR[urlPath] || PAGES[urlPath] || (urlPath.startsWith('/shared/') ? urlPath.slice(1) : 'public' + urlPath);
+  const rel = VENDOR[urlPath] || PAGES[urlPath] || (urlPath.startsWith('/shared/') ? urlPath.slice(1) : urlPath.startsWith('/sandbox/') ? urlPath.slice(1) : 'public' + urlPath);
   const file = path.join(ROOT, rel);
   if (!VENDOR[urlPath] && !ALLOWED.some((d) => file.startsWith(d + path.sep))) { res.writeHead(404); res.end(); return; }
   fs.readFile(file, (err, data) => {
