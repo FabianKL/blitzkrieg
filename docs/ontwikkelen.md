@@ -7,6 +7,25 @@ uitbreiden. Zie [ARCHITECTUUR.md](ARCHITECTUUR.md) voor hoe het in elkaar zit.
 
 ## Lokaal draaien
 
+### Met devcontainer (aanbevolen)
+
+Geen Node.js-installatie nodig — alles draait in een container.
+
+1. Installeer [Docker Desktop](https://www.docker.com/products/docker-desktop/) (WSL2-backend) en
+   de **Dev Containers**-extensie in VS Code.
+2. Open de repo in VS Code → commandopalet → **Dev Containers: Reopen in Container**.
+3. De container installeert automatisch de dependencies (`npm install`).
+4. `npm start` in de VS Code-terminal → spel op `http://localhost:3000`.
+
+**LAN-toegang** (andere apparaten in je netwerk): open de **Ports**-tab in VS Code, klik op het
+adres van poort 3000 en kies **0.0.0.0** als lokaal adres. Andere apparaten openen dan
+`http://<ip-van-je-pc>:3000`. Of zet de VS Code-instelling `remote.localPortHost` op `"0.0.0.0"`
+om dit standaard voor alle poorten te doen.
+
+### Zonder devcontainer
+
+Installeer [Node.js 24](https://nodejs.org/) en draai:
+
 ```
 npm install
 npm start
