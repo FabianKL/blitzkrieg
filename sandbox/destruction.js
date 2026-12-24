@@ -36,16 +36,16 @@ export function punchHole(mask, px, py) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
-/** Teken schroeiranden op het canvas van de intacte of ruïnelaag. */
+/** Teken schroeiranden op een sprite-canvas; source-atop voorkomt
+ *  dat transparante achtergrondpixels worden vervuild. */
 export function scorchMark(targetCtx, px, py) {
   targetCtx.save();
-  targetCtx.globalCompositeOperation = 'multiply';
+  targetCtx.globalCompositeOperation = 'source-atop';
   const r = 14 + Math.random() * 10;
-  targetCtx.strokeStyle = `rgba(30, 20, 10, ${0.4 + Math.random() * 0.3})`;
-  targetCtx.lineWidth = 2 + Math.random() * 2;
+  targetCtx.fillStyle = `rgba(30, 20, 10, ${0.25 + Math.random() * 0.2})`;
   targetCtx.beginPath();
   targetCtx.arc(px, py, r, 0, Math.PI * 2);
-  targetCtx.stroke();
+  targetCtx.fill();
   targetCtx.restore();
 }
 
@@ -76,15 +76,39 @@ export function buildCollisionGrid(mask, cellPx) {
   return { grid, cols, rows };
 }
 
-/** Bereken hoeveel procent van het masker gewist is (0–1). */
-export function destroyedFraction(mask) {
+/** Bereken hoeveel procent van het masker gewist is (0–1).
+ *  Met originalOpaque: alleen de oorspronkelijk ondoorzichtige pixels tellen mee. */
+export function destroyedFraction(mask, originalOpaque) {
   const data = mask.ctx.getImageData(0, 0, mask.canvas.width, mask.canvas.height).data;
-  let gone = 0;
-  const total = mask.canvas.width * mask.canvas.height;
+  let currentOpaque = 0;
   for (let i = 3; i < data.length; i += 4) {
-    if (data[i] < 128) gone++;
+    if (data[i] > 128) currentOpaque++;
   }
-  return gone / total;
+  const total = originalOpaque || (mask.canvas.width * mask.canvas.height);
+  return 1 - currentOpaque / total;
+}
+
+/** Tel het aantal ondoorzichtige pixels in een masker. */
+export function countOpaque(mask) {
+  const data = mask.ctx.getImageData(0, 0, mask.canvas.width, mask.canvas.height).data;
+  let n = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 128) n++;
+  return n;
+}
+
+/** Maak een masker uit het alfa-kanaal van een afbeelding: wit waar de afbeelding
+ *  ondoorzichtig is, transparant waar de achtergrond is. */
+export function createMaskFromImage(img, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+  const imgData = ctx.getImageData(0, 0, w, h);
+  for (let i = 0; i < imgData.data.length; i += 4) {
+    imgData.data[i] = imgData.data[i + 1] = imgData.data[i + 2] = 255;
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return { canvas: c, ctx };
 }
 
 // ----- Puindeeltjes (PixiJS Graphics die wegvliegen en uitrollen) -----

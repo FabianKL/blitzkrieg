@@ -26,8 +26,9 @@ app.stage.scale.set(PX);
 
 // Lagen (van onder naar boven)
 const groundLayer = app.stage.addChild(new Container());    // achtergrond + puindeeltjes op de grond
-const ruinLayer = app.stage.addChild(new Container());      // ruïnelagen
-const buildingLayer = app.stage.addChild(new Container());  // intacte daklagen
+const puinLayer = app.stage.addChild(new Container());      // puinsprites (onderlaag)
+const halfLayer = app.stage.addChild(new Container());      // halfkapotte sprites (middenlaag)
+const buildingLayer = app.stage.addChild(new Container());  // intacte daklagen (bovenlaag)
 const debugLayer = app.stage.addChild(new Container());     // botsings-/destructiemasker overlay
 const projectileLayer = app.stage.addChild(new Container()); // kogels
 const tankLayer = app.stage.addChild(new Container());      // tank
@@ -53,9 +54,9 @@ const hitsEl = document.getElementById('hits');
 async function init() {
   buildings = createBuildings({
     fieldW: FIELD_W, fieldH: FIELD_H, px: PX,
-    ruinLayer, buildingLayer, debugLayer, groundLayer, effectLayer,
+    puinLayer, halfLayer, buildingLayer, debugLayer, groundLayer, effectLayer,
   });
-  buildings.generate();
+  await buildings.generate();
   window.__buildings = buildings; // debug
 
   tank = await createTank({
@@ -65,11 +66,11 @@ async function init() {
   tank.spawn(FIELD_W / 2, FIELD_H / 2, 0);
 }
 
-function reset() {
+async function reset() {
   hitCount = 0;
   hitsEl.textContent = 'Inslagen: 0';
-  buildings.reset();
-  buildings.generate();
+  await buildings.reset();
+  await buildings.generate();
   tank.spawn(FIELD_W / 2, FIELD_H / 2, 0);
 }
 

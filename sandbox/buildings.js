@@ -1,201 +1,262 @@
-// Gebouwen voor de sandbox: plaatsing, procedurale sprites, botsing, destructie.
-import { Container, Sprite, Texture, ImageSource, CanvasSource, Graphics } from 'pixi.js';
+// Gebouwen voor de sandbox: echte sprites uit assets/zomer/buildings/ met drielaags destructie.
+// Heel → half → puin, geleidelijk via het destructiemasker.
+import { Container, Sprite, Texture, CanvasSource, Graphics } from 'pixi.js';
 import {
-  createMask, punchHole, scorchMark,
-  buildCollisionGrid, destroyedFraction,
+  createMaskFromImage, punchHole, scorchMark,
+  buildCollisionGrid, destroyedFraction, countOpaque,
   spawnDebris, spawnSmoke,
 } from '/sandbox/destruction.js';
 
-// Gebouwformaten in cellen [breedte, hoogte]
-const SIZES = [
-  [6, 6],   // schuurtje
-  [8, 6],   // garage
-  [8, 8],   // woonhuis
-  [10, 8],  // boerderij
-  [12, 8],  // rij
-  [10, 10], // kerk-achtig
+const STYLE = 'zomer';
+
+// Gebouwtypen met hun grondvlak in cellen (uit BUILDINGS.footprints/sizes in config.js)
+const TYPES = [
+  { name: 'huis-woon', fw: 10, fh: 10 },
+  { name: 'boerderij', fw: 19, fh: 17 },
+  { name: 'huis-rij',  fw: 20, fh: 8 },
+  { name: 'kantoorblok', fw: 12, fh: 5 },
 ];
 
-const ROOF_COLORS = [0x8b4513, 0x9b5523, 0x7a3e10, 0xa0522d, 0x6b3a1a];
-const RUIN_FLOOR = [0x2a2520, 0x302828, 0x25201c];
+const STAGES = ['heel', 'half', 'puin'];
 
-const COLLAPSE_THRESHOLD = 0.7; // >70% kapot → instorting
+// Drempel: >50% van heel kapot → wissel naar half; >70% van half → alleen puin
+const HEEL_THRESHOLD = 0.50;
+const HALF_THRESHOLD = 0.70;
 
-/** Maak een set gebouwen voor het speelveld. */
-export function createBuildings({ fieldW, fieldH, px, ruinLayer, buildingLayer, debugLayer, groundLayer, effectLayer }) {
+// ----- Afbeelding laden -----
+
+const imgCache = new Map();
+
+function loadImage(src) {
+  if (imgCache.has(src)) return imgCache.get(src);
+  const p = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Kan ${src} niet laden`));
+    img.src = src;
+  });
+  imgCache.set(src, p);
+  return p;
+}
+
+/** Teken een afbeelding op een offscreen canvas op de native resolutie. */
+function imageToCanvas(img) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return { canvas: c, ctx };
+}
+
+/** Maak een PixiJS-texture uit een canvas (kopieer pixeldata om caching te omzeilen). */
+function textureFromCanvas(canvas) {
+  const ctx = canvas.getContext('2d');
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const copy = document.createElement('canvas');
+  copy.width = canvas.width; copy.height = canvas.height;
+  copy.getContext('2d').putImageData(imgData, 0, 0);
+  const source = new CanvasSource({ resource: copy });
+  return new Texture({ source });
+}
+
+/** Maak een PixiJS-texture rechtstreeks uit een Image-element. */
+function textureFromImage(img) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  const source = new CanvasSource({ resource: c });
+  return new Texture({ source });
+}
+
+/** Sample de dominante kleur uit een canvas rond een punt. */
+function sampleColor(ctx, px, py, w, h) {
+  const x0 = Math.max(0, Math.floor(px) - 3);
+  const y0 = Math.max(0, Math.floor(py) - 3);
+  const x1 = Math.min(w, x0 + 7);
+  const y1 = Math.min(h, y0 + 7);
+  if (x1 <= x0 || y1 <= y0) return 0x8b4513;
+  const data = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  let rr = 0, gg = 0, bb = 0, n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    rr += data[i]; gg += data[i + 1]; bb += data[i + 2]; n++;
+  }
+  if (!n) return 0x8b4513;
+  return ((rr / n) << 16) | ((gg / n) << 8) | (bb / n);
+}
+
+// ----- Hoofd-export -----
+
+export function createBuildings({ fieldW, fieldH, px, puinLayer, halfLayer, buildingLayer, debugLayer, groundLayer, effectLayer }) {
   const buildings = [];
   const effects = { debris: [], smoke: [] };
 
-  function generate() {
+  async function generate() {
     clear();
-    const count = 6 + Math.floor(Math.random() * 3); // 6–8
+
+    // Kies 3–5 gebouwen met willekeurige typen
+    const count = 3 + Math.floor(Math.random() * 3);
     const placed = [];
 
-    for (let attempt = 0; attempt < 500 && placed.length < count; attempt++) {
-      // Naarmate meer pogingen falen: vaker kleine gebouwen proberen
-      const sizeIdx = attempt < 300
-        ? Math.floor(Math.random() * SIZES.length)
-        : Math.floor(Math.random() * Math.min(3, SIZES.length));
-      const size = SIZES[sizeIdx];
-      const w = size[0], h = size[1];
+    for (let attempt = 0; attempt < 400 && placed.length < count; attempt++) {
+      const typeIdx = Math.floor(Math.random() * TYPES.length);
+      const type = TYPES[typeIdx];
+      const fw = type.fw, fh = type.fh;
       const margin = 2;
-      const cx = margin + w / 2 + Math.random() * (fieldW - w - margin * 2);
-      const cy = margin + h / 2 + Math.random() * (fieldH - h - margin * 2);
+      const cx = margin + fw / 2 + Math.random() * (fieldW - fw - margin * 2);
+      const cy = margin + fh / 2 + Math.random() * (fieldH - fh - margin * 2);
 
-      // Afstand tot andere gebouwen
+      // Overlap-check
       let ok = true;
       for (const p of placed) {
         const dx = Math.abs(cx - p.cx), dy = Math.abs(cy - p.cy);
-        if (dx < (w + p.w) / 2 + 2 && dy < (h + p.h) / 2 + 2) { ok = false; break; }
+        if (dx < (fw + p.fw) / 2 + 2 && dy < (fh + p.fh) / 2 + 2) { ok = false; break; }
       }
-      // Niet in het midden (daar spawnt de tank)
-      if (Math.abs(cx - fieldW / 2) < 5 && Math.abs(cy - fieldH / 2) < 5) ok = false;
+      // Niet in het midden (tank-spawn)
+      if (Math.abs(cx - fieldW / 2) < 6 && Math.abs(cy - fieldH / 2) < 6) ok = false;
       if (!ok) continue;
 
-      placed.push({ cx, cy, w, h });
+      placed.push({ cx, cy, fw, fh, type });
     }
 
+    // Laad sprites en bouw gebouwen
     for (const p of placed) {
-      buildings.push(makeBuilding(p.cx, p.cy, p.w, p.h));
+      const bld = await makeBuilding(p.cx, p.cy, p.type);
+      if (bld) buildings.push(bld);
     }
   }
 
-  function makeBuilding(cx, cy, w, h) {
-    const wpx = w * px, hpx = h * px;
-    const roofColor = ROOF_COLORS[Math.floor(Math.random() * ROOF_COLORS.length)];
+  async function makeBuilding(cx, cy, type) {
+    const { name, fw, fh } = type;
+    const basePath = `/assets/${STYLE}/buildings/${name}`;
 
-    // ----- Ruïnelaag (Canvas2D) -----
-    const ruinCanvas = document.createElement('canvas');
-    ruinCanvas.width = wpx; ruinCanvas.height = hpx;
-    const rCtx = ruinCanvas.getContext('2d', { willReadFrequently: true });
-    // Vloer
-    const floorColor = RUIN_FLOOR[Math.floor(Math.random() * RUIN_FLOOR.length)];
-    rCtx.fillStyle = colorStr(floorColor);
-    rCtx.fillRect(0, 0, wpx, hpx);
-    // Puinvlekken
-    for (let i = 0; i < 8 + Math.random() * 6; i++) {
-      rCtx.save();
-      rCtx.translate(Math.random() * wpx, Math.random() * hpx);
-      rCtx.rotate(Math.random() * Math.PI);
-      rCtx.scale(1, 0.5 + Math.random() * 0.5);
-      rCtx.beginPath();
-      rCtx.arc(0, 0, 6 + Math.random() * 14, 0, Math.PI * 2);
-      rCtx.fillStyle = `rgba(${50 + Math.random() * 40}, ${40 + Math.random() * 30}, ${30 + Math.random() * 20}, ${0.3 + Math.random() * 0.4})`;
-      rCtx.fill();
-      rCtx.restore();
-    }
-    // Balken
-    for (let i = 0; i < 3 + Math.random() * 3; i++) {
-      rCtx.strokeStyle = `rgba(60, 40, 20, ${0.4 + Math.random() * 0.3})`;
-      rCtx.lineWidth = 2 + Math.random() * 3;
-      rCtx.beginPath();
-      rCtx.moveTo(Math.random() * wpx, Math.random() * hpx);
-      rCtx.lineTo(Math.random() * wpx, Math.random() * hpx);
-      rCtx.stroke();
-    }
+    // Laad de drie fasen
+    const [heelImg, halfImg, puinImg] = await Promise.all(
+      STAGES.map((s) => loadImage(`${basePath}-${s}.png`)),
+    );
 
-    // ----- Intacte laag (Canvas2D) -----
-    const intactCanvas = document.createElement('canvas');
-    intactCanvas.width = wpx; intactCanvas.height = hpx;
-    const iCtx = intactCanvas.getContext('2d', { willReadFrequently: true });
-    // Dak
-    iCtx.fillStyle = colorStr(roofColor);
-    iCtx.fillRect(0, 0, wpx, hpx);
-    // Dakpannenpatroon (horizontale lijnen)
-    for (let y = 0; y < hpx; y += 6) {
-      iCtx.strokeStyle = `rgba(0, 0, 0, ${0.08 + Math.random() * 0.06})`;
-      iCtx.lineWidth = 1;
-      iCtx.beginPath();
-      iCtx.moveTo(0, y); iCtx.lineTo(wpx, y);
-      iCtx.stroke();
-    }
-    // Nok (donkere lijn over de lengte)
-    iCtx.strokeStyle = `rgba(40, 25, 10, 0.6)`;
-    iCtx.lineWidth = 3;
-    iCtx.beginPath();
-    iCtx.moveTo(0, hpx / 2); iCtx.lineTo(wpx, hpx / 2);
-    iCtx.stroke();
-    // Schoorsteen
-    const chW = 10 + Math.random() * 8, chH = 12 + Math.random() * 8;
-    const chX = wpx * (0.2 + Math.random() * 0.6);
-    const chY = hpx * 0.1 + Math.random() * hpx * 0.3;
-    iCtx.fillStyle = '#5a4a3a';
-    iCtx.fillRect(chX, chY, chW, chH);
-    // Rand
-    iCtx.strokeStyle = 'rgba(30, 20, 10, 0.5)';
-    iCtx.lineWidth = 2;
-    iCtx.strokeRect(0, 0, wpx, hpx);
+    // Native sprite-afmetingen (alle drie dezelfde maat)
+    const sprW = heelImg.naturalWidth, sprH = heelImg.naturalHeight;
+    // Pixels per cel op het native canvas
+    const cellPxX = sprW / fw, cellPxY = sprH / fh;
 
-    // ----- Destructiemasker (alleen voor botsingsberekening) -----
-    const mask = createMask(wpx, hpx);
+    // ----- Puin-sprite (onderlaag, ongewijzigd) -----
+    const puinTex = textureFromImage(puinImg);
+    const puinSprite = new Sprite(puinTex);
+    puinSprite.anchor.set(0.5);
+    puinSprite.position.set(cx, cy);
+    puinSprite.width = fw; puinSprite.height = fh;
+    puinLayer.addChild(puinSprite);
 
-    // ----- PixiJS sprites -----
-    const ruinTex = textureFromCanvas(ruinCanvas);
-    const ruinSprite = new Sprite(ruinTex);
-    ruinSprite.anchor.set(0.5);
-    ruinSprite.position.set(cx, cy);
-    ruinSprite.scale.set(1 / px);
-    ruinLayer.addChild(ruinSprite);
+    // ----- Half-sprite (middenlaag, zichtbaar door gaten in heel) -----
+    const halfCanvas = imageToCanvas(halfImg);
+    let halfTex = textureFromCanvas(halfCanvas.canvas);
+    const halfSprite = new Sprite(halfTex);
+    halfSprite.anchor.set(0.5);
+    halfSprite.position.set(cx, cy);
+    halfSprite.width = fw; halfSprite.height = fh;
+    halfLayer.addChild(halfSprite);
 
-    // Het intacte canvas IS de texture — gaten worden er rechtstreeks in geslagen
-    const intactTex = textureFromCanvas(intactCanvas);
-    const compSprite = new Sprite(intactTex);
-    compSprite.anchor.set(0.5);
-    compSprite.position.set(cx, cy);
-    compSprite.scale.set(1 / px);
-    buildingLayer.addChild(compSprite);
+    // ----- Heel-canvas (bovenlaag, werkoppervlak voor destructie) -----
+    const heelCanvas = imageToCanvas(heelImg);
+    let heelTex = textureFromCanvas(heelCanvas.canvas);
+    const heelSprite = new Sprite(heelTex);
+    heelSprite.anchor.set(0.5);
+    heelSprite.position.set(cx, cy);
+    heelSprite.width = fw; heelSprite.height = fh;
+    buildingLayer.addChild(heelSprite);
 
-    // Botsingsmasker
-    let collision = buildCollisionGrid(mask, px);
+    // ----- Masker voor botsing/schadebepaling -----
+    let mask = createMaskFromImage(heelImg, sprW, sprH);
+    let originalOpaque = countOpaque(mask);
+    let collision = buildCollisionGrid(mask, cellPxX);
 
-    // Debug-overlay (botsingsraster)
+    // Debug-overlay
     const debugGfx = new Graphics();
-    debugGfx.position.set(cx - w / 2, cy - h / 2);
+    debugGfx.position.set(cx - fw / 2, cy - fh / 2);
     debugLayer.addChild(debugGfx);
-    drawDebugGrid(debugGfx, collision, w, h);
+    drawDebugGrid(debugGfx, collision, fw, fh);
 
+    // Fase: 'heel' of 'half'
+    let phase = 'heel';
     let collapsed = false;
 
     return {
-      cx, cy, w, h, wpx, hpx, roofColor,
-      mask, intactCanvas, iCtx, ruinCanvas, rCtx,
-      compSprite, intactTex,
-      ruinSprite, ruinTex,
-      collision, debugGfx, collapsed,
+      cx, cy, fw, fh, sprW, sprH, cellPxX, cellPxY, name,
+      heelSprite, halfSprite, puinSprite,
+      heelCanvas, halfCanvas,
+      get mask() { return mask; },
+      collision, debugGfx,
+      get phase() { return phase; },
+      get collapsed() { return collapsed; },
 
-      /** Vernieuw de texture en het botsingsmasker na een inslag. */
+      /** Vernieuw de texture van de actieve laag en het botsingsmasker. */
       refresh() {
-        // Vernietig de oude texture zodat de GPU hem loslaat
-        const oldTex = compSprite.texture;
-        const newTex = textureFromCanvas(intactCanvas);
-        compSprite.texture = newTex;
-        oldTex.destroy(true);
-
-        collision = buildCollisionGrid(mask, px);
+        if (phase === 'heel') {
+          const oldTex = heelSprite.texture;
+          heelSprite.texture = textureFromCanvas(heelCanvas.canvas);
+          oldTex.destroy(true);
+        } else if (phase === 'half') {
+          const oldTex = halfSprite.texture;
+          halfSprite.texture = textureFromCanvas(halfCanvas.canvas);
+          oldTex.destroy(true);
+        }
+        collision = buildCollisionGrid(mask, cellPxX);
         this.collision = collision;
-        drawDebugGrid(debugGfx, collision, w, h);
+        drawDebugGrid(debugGfx, collision, fw, fh);
       },
 
-      /** Laat het hele gebouw instorten. */
-      collapse() {
-        if (collapsed) return;
-        collapsed = true;
-        this.collapsed = true;
-        // Wis het hele masker en de intacte laag
-        mask.ctx.clearRect(0, 0, wpx, hpx);
-        iCtx.clearRect(0, 0, wpx, hpx);
-        this.refresh();
-        // Stofwolk
-        for (let i = 0; i < 4; i++) {
+      /** Wissel van heel naar half: heel verdwijnt, half wordt het doelwit. */
+      transitionToHalf() {
+        if (phase !== 'heel') return;
+        phase = 'heel→half';
+        // Heel verwijderen
+        heelSprite.visible = false;
+        // Half wordt het nieuwe werkcanvas; masker opnieuw uit half-afbeelding
+        mask = createMaskFromImage(halfImg, sprW, sprH);
+        originalOpaque = countOpaque(mask);
+        phase = 'half';
+        // Stofwolk bij de overgang
+        for (let i = 0; i < 3; i++) {
           effects.smoke.push(...spawnSmoke(effectLayer,
-            cx + (Math.random() - 0.5) * w * 0.6,
-            cy + (Math.random() - 0.5) * h * 0.6));
+            cx + (Math.random() - 0.5) * fw * 0.5,
+            cy + (Math.random() - 0.5) * fh * 0.5));
+        }
+        effects.debris.push(...spawnDebris(groundLayer, cx, cy,
+          sampleColor(heelCanvas.ctx, sprW / 2, sprH / 2, sprW, sprH)));
+        this.refresh();
+      },
+
+      /** Wissel van half naar puin: alleen het puinsprite blijft. */
+      transitionToPuin() {
+        if (phase !== 'half') return;
+        collapsed = true;
+        phase = 'puin';
+        halfSprite.visible = false;
+        // Masker leeg (geen botsing meer)
+        mask.ctx.clearRect(0, 0, sprW, sprH);
+        collision = buildCollisionGrid(mask, cellPxX);
+        this.collision = collision;
+        drawDebugGrid(debugGfx, collision, fw, fh);
+        // Grote stofwolk
+        for (let i = 0; i < 5; i++) {
+          effects.smoke.push(...spawnSmoke(effectLayer,
+            cx + (Math.random() - 0.5) * fw * 0.6,
+            cy + (Math.random() - 0.5) * fh * 0.6));
         }
       },
 
+      /** Geeft het actieve werkcanvas en de bijbehorende drempel. */
+      activeCanvas() {
+        if (phase === 'heel') return heelCanvas;
+        if (phase === 'half') return halfCanvas;
+        return null;
+      },
+
+      getOriginalOpaque() { return originalOpaque; },
+
       destroy() {
-        ruinSprite.destroy();
-        compSprite.destroy();
+        puinSprite.destroy(); halfSprite.destroy(); heelSprite.destroy();
         debugGfx.destroy();
       },
     };
@@ -210,31 +271,26 @@ export function createBuildings({ fieldW, fieldH, px, ruinLayer, buildingLayer, 
 
   // ----- Botsingscheck tank ↔ gebouwen -----
 
-  /** Is de tank-AABB (geroteerd) in botsing met een intact gebouwdeel? */
   function collides(tx, ty, tAng, tw, th) {
     const halfW = tw / 2, halfH = th / 2;
     const cos = Math.cos(tAng), sin = Math.sin(tAng);
-    // Vier hoeken van de tank in wereldcoördinaten
     const corners = [
       [-halfH, -halfW], [-halfH, halfW], [halfH, halfW], [halfH, -halfW],
     ].map(([dx, dy]) => [tx + cos * dx - sin * dy, ty + sin * dx + cos * dy]);
 
     for (const b of buildings) {
       if (b.collapsed) continue;
-      const bx0 = b.cx - b.w / 2, by0 = b.cy - b.h / 2;
-      const bx1 = bx0 + b.w, by1 = by0 + b.h;
+      const bx0 = b.cx - b.fw / 2, by0 = b.cy - b.fh / 2;
+      const bx1 = bx0 + b.fw, by1 = by0 + b.fh;
 
-      // Snelle AABB-check: valt een hoek van de tank binnen het gebouw?
       for (const [px, py] of corners) {
         if (px < bx0 || px > bx1 || py < by0 || py > by1) continue;
-        // Fijne check: is die cel dicht in het botsingsraster?
-        const gx = Math.floor((px - bx0));
-        const gy = Math.floor((py - by0));
+        const gx = Math.floor(px - bx0);
+        const gy = Math.floor(py - by0);
         if (gx < 0 || gy < 0 || gx >= b.collision.cols || gy >= b.collision.rows) continue;
         if (b.collision.grid[gy * b.collision.cols + gx]) return true;
       }
 
-      // Extra: bemonstering langs de rand (midden van elke zijde)
       const midPoints = [
         [tx + cos * halfH, ty + sin * halfH],
         [tx - cos * halfH, ty - sin * halfH],
@@ -252,16 +308,16 @@ export function createBuildings({ fieldW, fieldH, px, ruinLayer, buildingLayer, 
     return false;
   }
 
-  /** Raakte de kogel op (bx, by) een gebouw? Geeft het gebouwobject of null. */
+  /** Raakte de kogel op (bx, by) een gebouw? */
   function bulletHit(bx, by) {
     for (const b of buildings) {
       if (b.collapsed) continue;
-      const lx = bx - (b.cx - b.w / 2);
-      const ly = by - (b.cy - b.h / 2);
-      if (lx < 0 || ly < 0 || lx >= b.w || ly >= b.h) continue;
-      // Pixel-check op het destructiemasker
-      const mpx = Math.floor(lx * px), mpy = Math.floor(ly * px);
-      if (mpx < 0 || mpy < 0 || mpx >= b.wpx || mpy >= b.hpx) continue;
+      const lx = bx - (b.cx - b.fw / 2);
+      const ly = by - (b.cy - b.fh / 2);
+      if (lx < 0 || ly < 0 || lx >= b.fw || ly >= b.fh) continue;
+      // Pixel-check op het masker (omgerekend naar native sprite-resolutie)
+      const mpx = Math.floor(lx * b.cellPxX), mpy = Math.floor(ly * b.cellPxY);
+      if (mpx < 0 || mpy < 0 || mpx >= b.sprW || mpy >= b.sprH) continue;
       const alpha = b.mask.ctx.getImageData(mpx, mpy, 1, 1).data[3];
       if (alpha > 128) return b;
     }
@@ -270,89 +326,65 @@ export function createBuildings({ fieldW, fieldH, px, ruinLayer, buildingLayer, 
 
   /** Verwerk een inslag op een gebouw. */
   function impact(bld, worldX, worldY) {
-    const localPx = Math.floor((worldX - (bld.cx - bld.w / 2)) * px);
-    const localPy = Math.floor((worldY - (bld.cy - bld.h / 2)) * px);
+    const active = bld.activeCanvas();
+    if (!active) return;
 
-    // Gat in het destructiemasker (voor botsingsberekening)
-    punchHole(bld.mask, localPx, localPy);
+    // Omrekenen naar native canvas-coördinaten
+    const localCellX = worldX - (bld.cx - bld.fw / 2);
+    const localCellY = worldY - (bld.cy - bld.fh / 2);
+    const canvasPx = Math.floor(localCellX * bld.cellPxX);
+    const canvasPy = Math.floor(localCellY * bld.cellPxY);
 
-    // Schroeirand alleen op de ruïnelaag (voordat het gat in de intacte laag komt)
-    scorchMark(bld.rCtx, localPx, localPy);
+    // Schroeirand op het werkcanvas (vóór het gat, zodat de ring overblijft)
+    scorchMark(active.ctx, canvasPx, canvasPy);
 
-    // Gat rechtstreeks in het intacte canvas stansen
-    punchHole({ canvas: bld.intactCanvas, ctx: bld.iCtx }, localPx, localPy);
-    // Ruïne-texture bijwerken
-    const oldRuinTex = bld.ruinSprite.texture;
-    const newRuinTex = textureFromCanvas(bld.ruinCanvas);
-    bld.ruinSprite.texture = newRuinTex;
-    oldRuinTex.destroy(true);
+    // Gat in het werkcanvas (visueel)
+    punchHole(active, canvasPx, canvasPy);
+
+    // Gat in het masker (botsing/schadeberekening)
+    punchHole(bld.mask, canvasPx, canvasPy);
 
     bld.refresh();
 
-    // Puindeeltjes en rook
-    effects.debris.push(...spawnDebris(groundLayer, worldX, worldY, bld.roofColor));
+    // Puindeeltjes met kleur uit de sprite
+    const color = sampleColor(active.ctx, canvasPx, canvasPy, bld.sprW, bld.sprH);
+    effects.debris.push(...spawnDebris(groundLayer, worldX, worldY, color));
     effects.smoke.push(...spawnSmoke(effectLayer, worldX, worldY));
 
-    // Instorting als >70% kapot
-    if (!bld.collapsed && destroyedFraction(bld.mask) > COLLAPSE_THRESHOLD) {
-      bld.collapse();
+    // Fasewisseling
+    const fraction = destroyedFraction(bld.mask, bld.getOriginalOpaque());
+    if (bld.phase === 'heel' && fraction > HEEL_THRESHOLD) {
+      bld.transitionToHalf();
+    } else if (bld.phase === 'half' && fraction > HALF_THRESHOLD) {
+      bld.transitionToPuin();
     }
   }
 
   function updateEffects(dt) {
-    // Puindeeltjes
     for (let i = effects.debris.length - 1; i >= 0; i--) {
       const p = effects.debris[i];
       p.age += dt;
-      if (p.age >= p.life) {
-        p.g.destroy();
-        effects.debris.splice(i, 1);
-        continue;
-      }
-      // Vertraag
-      p.vx *= 1 - dt * 3;
-      p.vy *= 1 - dt * 3;
-      p.g.x += p.vx * dt;
-      p.g.y += p.vy * dt;
+      if (p.age >= p.life) { p.g.destroy(); effects.debris.splice(i, 1); continue; }
+      p.vx *= 1 - dt * 3; p.vy *= 1 - dt * 3;
+      p.g.x += p.vx * dt; p.g.y += p.vy * dt;
       p.g.alpha = 1 - p.age / p.life;
     }
-    // Rookwolken
     for (let i = effects.smoke.length - 1; i >= 0; i--) {
       const s = effects.smoke[i];
       s.age += dt;
-      if (s.age >= s.life) {
-        s.g.destroy();
-        effects.smoke.splice(i, 1);
-        continue;
-      }
-      s.g.y -= 0.3 * dt; // stijgt licht op
+      if (s.age >= s.life) { s.g.destroy(); effects.smoke.splice(i, 1); continue; }
+      s.g.y -= 0.3 * dt;
       s.g.alpha = 0.5 * (1 - s.age / s.life);
       s.g.scale.set(1 + s.age * 3);
     }
   }
 
-  function reset() { clear(); }
+  async function reset() { clear(); }
 
   return { generate, collides, bulletHit, impact, updateEffects, reset, _buildings: buildings };
 }
 
 // ----- Hulpfuncties -----
-
-function textureFromCanvas(canvas) {
-  // Kopieer pixeldata (putImageData compositeert niet, dus alpha=0 blijft 0)
-  const ctx = canvas.getContext('2d');
-  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const copy = document.createElement('canvas');
-  copy.width = canvas.width; copy.height = canvas.height;
-  copy.getContext('2d').putImageData(imgData, 0, 0);
-  // Maak een verse CanvasSource (geen Texture.from-cache)
-  const source = new CanvasSource({ resource: copy });
-  return new Texture({ source });
-}
-
-function colorStr(c) {
-  return '#' + c.toString(16).padStart(6, '0');
-}
 
 function drawDebugGrid(gfx, col, w, h) {
   gfx.clear();
