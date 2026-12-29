@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S NODE_USE_ENV_PROXY=1 node
 // Genereert game-assets via de OpenAI image API.
 // Gebruik: node tools/ai-images.mjs --stap referentie --stijl winter --prompt "..."
 // Zie --help voor alle opties, of .claude/skills/ai-images.md voor de werkwijze.
@@ -42,11 +42,13 @@ if (flag('help') || flag('h')) {
     --dry-run     Toon het prompt en het pad zonder te genereren
     --prompt-file Lees het prompt uit een bestand
 
-  Omgevingsvariabele:
-    OPENAI_API_KEY    Je OpenAI API-sleutel
+  Omgevingsvariabelen:
+    OPENAI_API_KEY         Je OpenAI API-sleutel (optioneel bij network secret)
+    NODE_USE_ENV_PROXY=1   Nodig als de proxy de key injecteert (Claude Code cloud)
 
   Voorbeelden:
     node tools/ai-images.mjs --stap referentie --stijl winter --prompt "..." --dry-run
+    NODE_USE_ENV_PROXY=1 node tools/ai-images.mjs --stap referentie --stijl winter --prompt "..."
     node tools/ai-images.mjs --stap proef --stijl winter --categorie terrain --prompt "..."
     node tools/ai-images.mjs --stap productie --stijl winter --categorie terrain --variant sneeuw --prompt "..."
 `);
@@ -57,7 +59,7 @@ const stap = arg('stap');
 const stijl = arg('stijl');
 const categorie = arg('categorie');
 const variant = arg('variant');
-const model = arg('model', 'gpt-image-1');
+const model = arg('model', 'gpt-image-2');
 const size = arg('size', '1024x1024');
 const quality = arg('quality', 'medium');
 const n = parseInt(arg('n', '1'), 10);
@@ -177,20 +179,21 @@ if (dryRun) {
 
 // ---------- API-call ----------
 
-const apiKey = process.env.OPENAI_API_KEY;
-if (!apiKey) {
-  console.error('Fout: OPENAI_API_KEY is niet gezet.');
-  process.exit(1);
-}
+// Network secret: de proxy injecteert de echte key; een dummy volstaat.
+// Met een eigen key in OPENAI_API_KEY wordt die gebruikt.
+const apiKey = process.env.OPENAI_API_KEY || 'sk-placeholder';
 
 async function generate() {
-  const body = { model, prompt, n, size, quality };
+  const body = { model, prompt, n, size };
 
-  // gpt-image-1 ondersteunt alleen b64_json
-  if (model === 'gpt-image-1') {
+  // dall-e-3: quality = standard|hd, url-response (geen response_format nodig)
+  // gpt-image-1: quality = low|medium|high, output_format = png
+  if (model.startsWith('gpt-image')) {
+    body.quality = quality;
     body.output_format = 'png';
   } else {
-    body.response_format = 'b64_json';
+    // dall-e-3: vertaal quality
+    body.quality = (quality === 'high' || quality === 'hd') ? 'hd' : 'standard';
   }
 
   console.log(`Genereren: ${n} image(s) met ${model}...`);
