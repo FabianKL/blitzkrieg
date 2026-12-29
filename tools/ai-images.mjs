@@ -35,7 +35,7 @@ if (flag('help') || flag('h')) {
   Optioneel:
     --categorie   Voor proef/productie: terrain | objects | buildings | bridges | bases | effects
     --variant     Voor productie: naam van de specifieke asset (bijv. sneeuw, den-01)
-    --model       OpenAI-model (standaard: gpt-image-1)
+    --model       OpenAI-model (standaard: gpt-image-2.6-flare)
     --size        Beeldmaat (standaard: 1024x1024)
     --quality     Kwaliteit: low | medium | high (standaard: medium)
     --n           Aantal images (standaard: 1, max 4)
@@ -59,7 +59,7 @@ const stap = arg('stap');
 const stijl = arg('stijl');
 const categorie = arg('categorie');
 const variant = arg('variant');
-const model = arg('model', 'gpt-image-2');
+const model = arg('model', 'gpt-image-2.6-flare');
 const size = arg('size', '1024x1024');
 const quality = arg('quality', 'medium');
 const n = parseInt(arg('n', '1'), 10);
