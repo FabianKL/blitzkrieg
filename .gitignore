@@ -8,6 +8,9 @@ node_modules/
 # uitsluitend lokale Azure-invoer (bewaar het echte bestand buiten de repo)
 azure-input.local.json
 
+# AI-gegenereerde images (prompt-log en output, niet in git)
+input/ai/
+
 # logs en tijdelijke bestanden
 *.log
 npm-debug.log*
