@@ -289,6 +289,7 @@ function sendConfig(mapOverride) {
     campaign: campaignOn,
   };
   if (campaignOn) msg.campaignMaps = campaignAllMaps.filter((m) => campaignSelected.has(m.id)).map((m) => m.id);
+  if (game.bots) msg.bots = game.bots;
   game.send(msg);
 }
 
@@ -435,13 +436,57 @@ function updatePlayers() {
   const el = $('lobby-players');
   let html = '';
   const isTeams = game.gameMode === 'teams';
-  for (const [id] of game.tanks) {
-    const name = game.names.get(id) || `Speler ${id + 1}`;
-    const isHost = id === game.host;
+  const isHost = game.me === game.host;
+  const pc = game.playerCount || 2;
+  const bots = game.bots || [];
+  for (let id = 0; id < pc; id++) {
+    const color = TEAM_COLORS[id] || TEAM_COLORS[0];
     const teamLabel = isTeams ? `<span class="lobby-team">${id % 2 === 0 ? 'A' : 'B'}</span> ` : '';
-    html += `<span class="lobby-player"><span class="lobby-dot" style="background:${TEAM_COLORS[id] || TEAM_COLORS[0]}"></span>${isHost ? '★ ' : ''}${teamLabel}${esc(name)}</span>`;
+    const hasPlayer = game.tanks.has(id);
+    const botLevel = bots[id] || null;
+    if (hasPlayer && !botLevel) {
+      // echte speler
+      const name = game.names.get(id) || `Speler ${id + 1}`;
+      const hostStar = id === game.host ? '★ ' : '';
+      html += `<span class="lobby-player"><span class="lobby-dot" style="background:${color}"></span>${hostStar}${teamLabel}${esc(name)}</span>`;
+    } else if (botLevel) {
+      // bot
+      const name = game.names.get(id) || 'Bot';
+      const label = G.BOT.labels[botLevel] || botLevel;
+      if (isHost) {
+        html += `<span class="lobby-player"><span class="lobby-dot" style="background:${color}"></span>${teamLabel}`;
+        html += `<select class="bot-select" data-slot="${id}">`;
+        html += `<option value="">Leeg</option>`;
+        for (const lv of G.BOT.levels) html += `<option value="${lv}"${lv === botLevel ? ' selected' : ''}>${G.BOT.labels[lv]}</option>`;
+        html += `</select></span>`;
+      } else {
+        html += `<span class="lobby-player"><span class="lobby-dot" style="background:${color}"></span>${teamLabel}⚙ ${esc(name)} (${label})</span>`;
+      }
+    } else {
+      // leeg slot
+      if (isHost) {
+        html += `<span class="lobby-player"><span class="lobby-dot" style="background:${color};opacity:0.3"></span>${teamLabel}`;
+        html += `<select class="bot-select" data-slot="${id}">`;
+        html += `<option value="" selected>Leeg</option>`;
+        for (const lv of G.BOT.levels) html += `<option value="${lv}">${G.BOT.labels[lv]}</option>`;
+        html += `</select></span>`;
+      } else {
+        html += `<span class="lobby-player" style="opacity:0.4"><span class="lobby-dot" style="background:${color};opacity:0.3"></span>${teamLabel}— leeg —</span>`;
+      }
+    }
   }
   el.innerHTML = html;
+  // event listeners op de bot-dropdowns
+  for (const sel of el.querySelectorAll('.bot-select')) {
+    sel.onchange = () => {
+      const bots = [];
+      for (let i = 0; i < pc; i++) {
+        const s = el.querySelector(`.bot-select[data-slot="${i}"]`);
+        bots[i] = s ? (s.value || null) : (game.bots?.[i] || null);
+      }
+      game.send({ t: 'cfg', bots });
+    };
+  }
 }
 
 function syncLobbyControls(isHost) {

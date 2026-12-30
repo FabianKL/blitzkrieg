@@ -11,6 +11,7 @@ import { createAuth } from './auth.js';
 import * as G from '../shared/game.js';
 import * as Weather from '../shared/weather.js';
 import * as Hazards from './hazards.js';
+import { initBot, botThink, pickBotName } from './bot.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 3000;
@@ -104,7 +105,7 @@ function getRoom(name, size) {
 // Host: wie van de spelers die er nu zijn het eerst instapte
 function hostOf(room) {
   let host = null;
-  for (const t of room.tanks) if (t && (!host || t.uid < host.uid)) host = t;
+  for (const t of room.tanks) if (t && !t.bot && (!host || t.uid < host.uid)) host = t;
   return host ? host.id : -1;
 }
 
@@ -153,6 +154,20 @@ function configure(room, t, msg) {
       } else if (def.options.some(([val]) => val === v)) room.settings[k] = v;
     }
   }
+  // bots: array [null, 'easy', null, 'hard'] per slot
+  if (Array.isArray(msg.bots)) {
+    if (!room.bots) room.bots = new Array(G.MAX_PLAYERS).fill(null);
+    for (let i = 0; i < pc; i++) {
+      const lv = msg.bots[i];
+      if (lv === null || lv === undefined) { room.bots[i] = null; continue; }
+      if (!G.BOT.levels.includes(lv)) continue;
+      // niet op een slot met een echte speler, en niet op het host-slot
+      if (room.tanks[i] && !room.tanks[i].bot) continue;
+      room.bots[i] = lv;
+    }
+    // slots boven het speleraantal leegmaken
+    for (let i = pc; i < G.MAX_PLAYERS; i++) room.bots[i] = null;
+  }
   // kaart of grootte veranderd, of een ander aantal bases nodig (speleraantal, teams): nieuwe wereld.
   // Anders staan er te veel bases op de kaart, of te weinig voor wie nog instapt.
   // Bij een vaste kaart (Berlijn) liggen de bases vast; het aantal telt niet mee.
@@ -198,6 +213,8 @@ function startGame(room, t, events) {
     beginPlay(room, events);
     return;
   }
+  // Bots instappen: maak bot-tanks aan op de slots die de host in de lobby heeft ingevuld
+  spawnBots(room);
   // Geen lege bases: staan er meer bases op de kaart dan er spelers zijn, dan eerst een nieuwe
   // kaart voor wie er nu is (in de wachtkamer is de kaart nog niet te zien). Passen de bases
   // niet, dan blijft de kaart zoals hij was.
@@ -230,7 +247,30 @@ function stopGame(room, t) {
   if (!room.lobby || room.phase === 'lobby' || t.id !== hostOf(room)) return;
   room.campaign = null; // campagne afbreken
   room.campaignOn = false;
+  removeBots(room);
   newGame(room);
+}
+
+// Bots aanmaken bij START: vul elk botslot met een virtuele tank
+function spawnBots(room) {
+  if (!room.bots) return;
+  for (let i = 0; i < room.playerCount; i++) {
+    const level = room.bots[i];
+    if (!level || room.tanks[i]) continue; // geen bot of al bezet door een speler
+    const t = {
+      id: i, uid: nextUid++, ws: null, bot: { level },
+      input: { dx: 0, dy: 0, fire: false }, seq: 0, ackSeq: 0, seqTicks: 0,
+      rounds: 0, kills: 0, sent: {}, name: pickBotName(room, i),
+    };
+    room.tanks[i] = t;
+  }
+}
+
+// Bots verwijderen (terug naar lobby)
+function removeBots(room) {
+  for (let i = 0; i < room.tanks.length; i++) {
+    if (room.tanks[i]?.bot) room.tanks[i] = null;
+  }
 }
 
 // Alles wat met de kaart van een potje rekent, zet eerst de kaartmaat van dat potje
@@ -352,6 +392,7 @@ function spawn(room, t) {
     gauge: room.rules.meter?.start ?? 0, slow: G.SPEED_ONE, meterState: {},
     fuel: max.fuel, shield: max.shield, ammo: max.ammo,
   });
+  if (t.bot) initBot(t, t.bot.level, room);
 }
 
 // Het grootste gebied waar een tank kan rijden (rots, water en muren blokkeren; bos en huizen kun je
@@ -614,6 +655,8 @@ function sendInit(room, t) {
     sp: room.speedPct,
   };
   if (room.rules.mines) init.mines = [...room.mines]; // de velden zelf blijven geheim
+  if (room.bots) init.bots = room.bots.slice(0, room.playerCount);
+  if (!t.ws) return; // bots hebben geen verbinding
   t.ws.send(JSON.stringify(init));
 }
 
@@ -724,6 +767,7 @@ function step(room) {
     room.wx = Weather.weatherAtTick(room.rules, room.round, tick, room.mapTick, room.roundTick, WEATHER_SCALE, room.settings?.stormFreq ?? 1, campaignRoundShift(room));
     applyForcedStorm(room, tick);
     stepBullets(room, live, events);
+    for (const t of live) if (t.bot) botThink(room, t);
     for (const t of live) stepTank(room, t, live, events);
     // gevaren en schaarse middelen van deze kaart
     if (room.settings?.hazards !== 0) Hazards.step(room, tick, events, (t, pct, ev) => hurt(room, t, pct, ev));
@@ -852,7 +896,7 @@ function sendTick(room, live, events) {
   if (events.length) msg.e = events;
   const base = JSON.stringify(msg).slice(0, -1);
   for (const t of live) {
-    if (t.ws.readyState !== 1) continue;
+    if (!t.ws || t.ws.readyState !== 1) continue;
     const ack = t.alive ? `,"y":[${t.seq},${t.seqTicks},${t.mv},${t.sp || 0}]` : '';
     t.ws.send(base + ack + '}');
   }
@@ -974,7 +1018,12 @@ wss.on('connection', (ws, req) => {
     room.tanks[slot] = null;
     room.pendingEvents.push({ t: 'l', i: slot });
     console.log(`[${room.name}] speler ${slot + 1} vertrokken`);
-    if (!room.tanks.some(Boolean)) guard(room, 'opruimen', () => { newWorld(room); room.pendingEvents = []; room.host = -1; });
+    // als er alleen bots overblijven (of helemaal niemand): opruimen
+    const hasHuman = room.tanks.some((t) => t && !t.bot);
+    if (!hasHuman) {
+      removeBots(room);
+      guard(room, 'opruimen', () => { newWorld(room); room.pendingEvents = []; room.host = -1; });
+    }
   });
 });
 

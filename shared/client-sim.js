@@ -140,6 +140,7 @@ export function applyInit(state, msg, hooks = {}, now = 0) {
   state.campaign = msg.cp ?? null;
   state.campaignOn = !!msg.co;
   state.campaignMaps = msg.cm ?? null;
+  state.bots = msg.bots ?? null;
   state.roundShift = msg.rs ?? 0;
   state.speedPct = msg.sp ?? G.SPEED.start;
   state.world.speedMul = G.speedMul(state.speedPct);

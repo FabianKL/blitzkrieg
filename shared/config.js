@@ -518,5 +518,31 @@ export const SOUND = {
   reverbDecay: 0.3,
 };
 
+// Computertegenstanders (bots): drie niveaus met oplopende reactiesnelheid en nauwkeurigheid.
+// reactionTicks: zo vaak (in ticks) heroverweegt de bot zijn plan.
+// aimAccuracy: kans dat de bot de optimale schietrichting kiest (rest: één ernaast).
+// engageRange: binnen zoveel cellen van een vijand gaat de bot aanvallen.
+// retreatFuel/retreatShield: onder deze fractie keert de bot terug naar zijn basis.
+// stuckTicks: na zoveel ticks op dezelfde plek wijkt de bot willekeurig uit.
+export const BOT = {
+  levels: ['easy', 'normal', 'hard'],
+  labels: { easy: 'Makkelijk', normal: 'Normaal', hard: 'Moeilijk' },
+  reactionTicks:   { easy: 15, normal: 8, hard: 3 },
+  aimAccuracy:     { easy: 0.4, normal: 0.7, hard: 0.95 },
+  engageRange:     { easy: 30, normal: 50, hard: 70 },
+  retreatFuel:     { easy: 0.15, normal: 0.2, hard: 0.25 },
+  retreatShield:   { easy: 0.2, normal: 0.25, hard: 0.3 },
+  stuckTicks:      { easy: 60, normal: 45, hard: 30 },
+};
+
+// WO II-namen voor bots, per factie. De kaart bepaalt welke factie bij elke ploeg hoort.
+export const BOT_NAMES = {
+  german:  ['Rommel', 'Guderian', 'Manstein', 'Model', 'Kesselring', 'Dietrich', 'Hube', 'Balck'],
+  allied:  ['Montgomery', 'Patton', 'Bradley', 'Leclerc', 'Horrocks', 'Gavin', 'McAuliffe', 'Gruner'],
+  soviet:  ['Zjoekov', 'Konev', 'Rokossovski', 'Tsjoejkov', 'Katoejkov', 'Bogdanov', 'Rybalko', 'Lelyusjenko'],
+  dutch:   ['Van Voorst', 'Harberts', 'Godfried', 'De Jonge'],
+  neutral: ['Kasper', 'Boris', 'Viktor', 'Rolf', 'Fritz', 'Ivan', 'Jack', 'Pierre'],
+};
+
 // De kaarten (veldslagen) staan elk in een eigen bestand: zie maps/index.js.
 export { MAPS, MAP_MENU, DEFAULT_MAP } from './maps/index.js';
