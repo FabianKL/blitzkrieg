@@ -219,24 +219,25 @@ vec3 tracks(vec3 col, vec2 p, vec2 uv) {
   vec4 t = texture(uTrack, uv);
   float maxT = max(max(t.r, t.g), max(t.b, t.a));
   if (maxT < 0.02) return col;
-  // twee rupsbandstrepen per as, breedte ~0,3 cel, afstand ~1,2 cel (tankbreedte)
-  const float SW = 0.15;  // halve breedte van één band
-  const float GAP = 0.6;  // halve afstand tussen de banden
-  // asrichtingen (eenheidsvectoren)
+  // twee rupsbandstrepen per as; continu loodrechte coördinaat voorkomt ruitartefacten
+  const float BW  = 0.22;  // halve breedte van één band (totaal ~0,44 cel)
+  const float GAP = 0.30;  // halve afstand centra (centra 0,6 cel uit elkaar ≈ tankbreedte)
   const vec2 dirs[4] = vec2[4](vec2(0.0, 1.0), vec2(0.707, 0.707), vec2(1.0, 0.0), vec2(0.707, -0.707));
-  vec3 tc = material(MAT_TUNNEL, p); // tunnelmateriaal = omgewoelde aarde
+  vec3 tc = material(MAT_TUNNEL, p);
   float acc = 0.0;
   for (int a = 0; a < 4; a++) {
     float strength = a == 0 ? t.r : a == 1 ? t.g : a == 2 ? t.b : t.a;
     if (strength < 0.02) continue;
-    // projectie loodrecht op de rijrichting: de banden lopen langs de as
     vec2 perp = vec2(-dirs[a].y, dirs[a].x);
-    float d = abs(dot(fract(p) - 0.5, perp));
-    // twee banden: rond GAP-SW en GAP+SW
-    float band = smoothstep(SW + 0.08, SW - 0.08, abs(d - GAP));
-    // subtiel ruis-patroon langs de rijrichting (imiteert schakelafdrukken)
+    // continu loodrechte afstand in wereldcoördinaten (geen fract(p), geen celgrenzen)
+    float perpDist = dot(p, perp);
+    float d = fract(perpDist) - 0.5;         // -0,5..0,5 langs de loodlijn
+    float b1 = smoothstep(BW + 0.06, BW - 0.06, abs(d - GAP));
+    float b2 = smoothstep(BW + 0.06, BW - 0.06, abs(d + GAP));
+    float band = max(b1, b2);
+    // schakelpatroon langs de rijrichting (~4 schakels per cel)
     float along = dot(p, dirs[a]);
-    float tread = 0.7 + 0.3 * (sin(along * 12.566) * 0.5 + 0.5); // ~2 schakels per cel
+    float tread = 0.55 + 0.45 * (sin(along * 25.13) * 0.5 + 0.5);
     acc = max(acc, band * strength * tread);
   }
   return mix(col, tc, clamp(acc, 0.0, 1.0));
