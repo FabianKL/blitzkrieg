@@ -219,9 +219,9 @@ vec3 tracks(vec3 col, vec2 p, vec2 uv) {
   vec4 t = texture(uTrack, uv);
   float maxT = max(max(t.r, t.g), max(t.b, t.a));
   if (maxT < 0.02) return col;
-  // twee rupsbandstrepen per as; continu loodrechte coördinaat voorkomt ruitartefacten
-  const float BW  = 0.22;  // halve breedte van één band (totaal ~0,44 cel)
-  const float GAP = 0.30;  // halve afstand centra (centra 0,6 cel uit elkaar ≈ tankbreedte)
+  // één band per halve tankbreedte → precies 2 rupsbandsporen per tankbreedte
+  const float HTW = 2.6;   // halve tankbreedte in cellen (TANK_WID uit world.js)
+  const float BW  = 0.20;  // halve bandbreedte genormaliseerd (× HTW ≈ 0,5 cel breed)
   const vec2 dirs[4] = vec2[4](vec2(0.0, 1.0), vec2(0.707, 0.707), vec2(1.0, 0.0), vec2(0.707, -0.707));
   vec3 tc = material(MAT_TUNNEL, p);
   float acc = 0.0;
@@ -229,12 +229,10 @@ vec3 tracks(vec3 col, vec2 p, vec2 uv) {
     float strength = a == 0 ? t.r : a == 1 ? t.g : a == 2 ? t.b : t.a;
     if (strength < 0.02) continue;
     vec2 perp = vec2(-dirs[a].y, dirs[a].x);
-    // continu loodrechte afstand in wereldcoördinaten (geen fract(p), geen celgrenzen)
     float perpDist = dot(p, perp);
-    float d = fract(perpDist) - 0.5;         // -0,5..0,5 langs de loodlijn
-    float b1 = smoothstep(BW + 0.06, BW - 0.06, abs(d - GAP));
-    float b2 = smoothstep(BW + 0.06, BW - 0.06, abs(d + GAP));
-    float band = max(b1, b2);
+    // periode = HTW zodat er precies 2 banden per tankbreedte vallen
+    float d = fract(perpDist / HTW) - 0.5;
+    float band = smoothstep(BW + 0.06, BW - 0.06, abs(d));
     // schakelpatroon langs de rijrichting (~4 schakels per cel)
     float along = dot(p, dirs[a]);
     float tread = 0.55 + 0.45 * (sin(along * 25.13) * 0.5 + 0.5);
