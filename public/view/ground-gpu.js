@@ -38,7 +38,7 @@
 import * as G from '/shared/game.js';
 import { Mesh, MeshGeometry, Shader, BufferImageSource, CanvasSource, Texture, Rectangle } from 'pixi.js';
 import { createNoise4D } from 'simplex-noise';
-import { trackMix, rgb, blurField } from '/render-common.js';
+import { trackMix, trackAxesMix, rgb, blurField } from '/render-common.js';
 import { roadField, ROAD_NEAR, ROAD_FAR } from '/view/roads.js';
 import { loadManifest, loadImage, terrainNames, terrainPath, report } from '/assets.js';
 
@@ -125,6 +125,7 @@ uniform vec4 uSlot[${N_MAT}]; // plek in de atlas (u, v, breedte, hoogte); breed
 uniform vec4 uTint[${N_MAT}]; // kleur van de kaart per materiaal
 uniform vec4 uMean[${N_MAT}]; // gemiddelde kleur van de textuur
 uniform vec4 uCol[${N_COL}];
+uniform float uTracksOnly;   // 1 op tracksOnly-maps, 0 bij tunnels
 
 const int EMPTY = ${G.EMPTY}, DIRT = ${G.DIRT}, ROCK = ${G.ROCK}, WATER = ${G.WATER}, VEG = ${G.VEG};
 const int BUILDING = ${G.BUILDING}, WALL = ${G.WALL}, BASE = ${G.BASE};
@@ -211,6 +212,34 @@ vec3 tunnels(vec3 col, vec2 p, vec2 uv, int scar) {
     return mix(col, lip, smoothstep(0.2, 0.5, t.b) * uLip.x);
   }
   return col;
+}
+// Bandsporen (tracksOnly): twee strepen per as, met richting-bewuste rupsband-afdruk.
+// De track-textuur bevat intensiteit per as: R=N–Z, G=NO–ZW, B=O–W, A=NW–ZO.
+vec3 tracks(vec3 col, vec2 p, vec2 uv) {
+  vec4 t = texture(uTrack, uv);
+  float maxT = max(max(t.r, t.g), max(t.b, t.a));
+  if (maxT < 0.02) return col;
+  // twee rupsbandstrepen per as, breedte ~0,3 cel, afstand ~1,2 cel (tankbreedte)
+  const float SW = 0.15;  // halve breedte van één band
+  const float GAP = 0.6;  // halve afstand tussen de banden
+  // asrichtingen (eenheidsvectoren)
+  const vec2 dirs[4] = vec2[4](vec2(0.0, 1.0), vec2(0.707, 0.707), vec2(1.0, 0.0), vec2(0.707, -0.707));
+  vec3 tc = material(MAT_TUNNEL, p); // tunnelmateriaal = omgewoelde aarde
+  float acc = 0.0;
+  for (int a = 0; a < 4; a++) {
+    float strength = a == 0 ? t.r : a == 1 ? t.g : a == 2 ? t.b : t.a;
+    if (strength < 0.02) continue;
+    // projectie loodrecht op de rijrichting: de banden lopen langs de as
+    vec2 perp = vec2(-dirs[a].y, dirs[a].x);
+    float d = abs(dot(fract(p) - 0.5, perp));
+    // twee banden: rond GAP-SW en GAP+SW
+    float band = smoothstep(SW + 0.08, SW - 0.08, abs(d - GAP));
+    // subtiel ruis-patroon langs de rijrichting (imiteert schakelafdrukken)
+    float along = dot(p, dirs[a]);
+    float tread = 0.7 + 0.3 * (sin(along * 12.566) * 0.5 + 0.5); // ~2 schakels per cel
+    acc = max(acc, band * strength * tread);
+  }
+  return mix(col, tc, clamp(acc, 0.0, 1.0));
 }
 // Plek langs de weg (0..1, één keer rond per textuur): bilineair gemengd, maar over de sprong van
 // 1 naar 0 heen (gewone filtering zou daar een naad geven)
@@ -429,10 +458,11 @@ void main() {
   float thrR = thr.r, thrW = thr.g, thrV = thr.b;
   vec4 tr = texture(uTrack, uv);
   // grillige waterlijn: niet bij een doorwaadbare plek of brug, en nooit over een tunnel heen
-  float iceA = tr.a;
+  float iceA = uTracksOnly > 0.5 ? (cls == ICE && own == DIRT ? 1.0 : 0.0) : tr.a;
   if (uEdge.y > 0.0 && own != EMPTY && cls != FORD && (flags & 128) == 0) {
     vec2 wq = (p + shoreWarp(p)) / uMap;
-    f.g = texture(uFields, wq).g; thrW = 0.5 - 0.16 * texture(uSolid, wq).g; iceA = texture(uTrack, wq).a;
+    f.g = texture(uFields, wq).g; thrW = 0.5 - 0.16 * texture(uSolid, wq).g;
+    if (uTracksOnly < 0.5) iceA = texture(uTrack, wq).a;
   }
   int c = own;
   if (f.r >= thrR) c = ROCK;
@@ -444,7 +474,7 @@ void main() {
   }
   if (c == EMPTY) c = DIRT; // of het een tunnel is, zegt de tunnelvorm (zie tunnels)
   bool hidden = uMaskOn > 0.5 && maskAt(p) > 0.5; // geen zicht: de schone kaart
-  float tm = hidden ? 0.0 : tr.r; // rimpels in moeras en doorwaadbare plekken
+  float tm = hidden ? 0.0 : uTracksOnly > 0.5 ? max(max(tr.r, tr.g), max(tr.b, tr.a)) : tr.r;
   vec3 col;
   if (c == DIRT && iceA > 0.5) {
     float stress = hidden ? 0.0 : texelFetch(uIce, ivec2(p / uIceMore.y), 0).r;
@@ -461,7 +491,7 @@ void main() {
     if (uRoadC.z > 0.0) col = roadAt(col, p, uv, ip);
     else if (uRoadB.z > 0.0 && cls == PAVED) col = curbAt(col, ip, fr, p);
     if (cls == MARSH) col = marshAt(col, p, tm);
-    if (!hidden) col = tunnels(col, p, uv, scar);
+    if (!hidden) col = uTracksOnly > 0.5 ? tracks(col, p, uv) : tunnels(col, p, uv, scar);
   }
   else if (c == ROCK) col = uMode.x > 2.5 && uRock.x > 0.5 ? rockGround(p, f.r, thrR) : rockAt(p, f.r, thrR);
   else if (c == WATER) col = waterAt(p, f.g, thrW, depthAt(uv));
@@ -624,6 +654,7 @@ export function createGroundGpu({ container, game, style, getRenderer }) {
     uMap: { value: new Float32Array([G.W, G.H]), type: 'vec2<f32>' },
     uMaskRect: { value: new Float32Array([0, 0, 1, 1]), type: 'vec4<f32>' },
     uMaskOn: { value: 0, type: 'f32' },
+    uTracksOnly: { value: 0, type: 'f32' },
     uGround: { value: new Float32Array(4), type: 'vec4<f32>' },
     uGrain: { value: new Float32Array(4), type: 'vec4<f32>' },
     uMode: { value: new Float32Array(4), type: 'vec4<f32>' },
@@ -665,18 +696,30 @@ export function createGroundGpu({ container, game, style, getRenderer }) {
     const gone = vanish && game.world.scar[i] === G.SCAR_PLANT;
     const c = game.map[i], k = i * 4;
     const seen = game.seen;
+    const isTracksOnly = !!game.world?.tracksOnly;
     // niet-geziene tunnel verbergen: toon als grond
-    const vc = (c === G.EMPTY && seen && !seen.dug[i]) ? G.DIRT : c;
+    const vc = (c === G.EMPTY && seen && seen.dug && !seen.dug[i]) ? G.DIRT : c;
     const dug = vc === G.EMPTY && !gone;
-    const seenTm = seen ? G.trackStage(seen.track[i]) / (G.TRACK_STAGES - 1) : trackMix(game, i);
-    const tm = dug || (vc === G.DIRT && G.CLASSES[game.terrain[i]].noTunnel) ? seenTm : 0;
     cells.data[k] = vc; cells.data[k + 1] = game.terrain[i]; cells.data[k + 2] = roads.road[i];
     const scar = gone || (rubbleCover[i] && game.world.scar[i] === G.SCAR_RUBBLE) ? 0 : game.world.scar[i] & 3;
     cells.data[k + 3] = scar | (bridge[i] ? 128 : 0) | (bridge[i] === 2 ? 64 : 0) | (rubbleCover[i] ? 32 : 0);
     fields.data[k] = src.rockField[i] * 255; fields.data[k + 1] = water[i] * 255; fields.data[k + 2] = src.fields.veg[i] * 255;
     fields.data[k + 3] = (depth[i] / DEPTH_MAX) * 255;
-    track.data[k] = tm * 255; track.data[k + 1] = dug ? 255 : 0; track.data[k + 2] = dug && tm >= 0.5 ? 255 : 0;
-    track.data[k + 3] = game.terrain[i] === G.CLASS.ice && (dug || vc === G.DIRT) ? 255 : 0;
+    if (isTracksOnly) {
+      // tracksOnly: 4 aswaarden in de track-textuur (R=as0, G=as1, B=as2, A=as3)
+      const sa = seen?.trackAxes;
+      const wa = game.world.trackAxes;
+      const toU8 = (arr) => arr ? G.trackStage(arr[i]) / (G.TRACK_STAGES - 1) * 255 : 0;
+      track.data[k]     = toU8(sa ? sa[0] : wa?.[0]);
+      track.data[k + 1] = toU8(sa ? sa[1] : wa?.[1]);
+      track.data[k + 2] = toU8(sa ? sa[2] : wa?.[2]);
+      track.data[k + 3] = toU8(sa ? sa[3] : wa?.[3]);
+    } else {
+      const seenTm = seen && seen.track ? G.trackStage(seen.track[i]) / (G.TRACK_STAGES - 1) : trackMix(game, i);
+      const tm = dug || (vc === G.DIRT && G.CLASSES[game.terrain[i]].noTunnel) ? seenTm : 0;
+      track.data[k] = tm * 255; track.data[k + 1] = dug ? 255 : 0; track.data[k + 2] = dug && tm >= 0.5 ? 255 : 0;
+      track.data[k + 3] = game.terrain[i] === G.CLASS.ice && (dug || vc === G.DIRT) ? 255 : 0;
+    }
     solid.data[k] = vc === G.ROCK ? 255 : 0; solid.data[k + 1] = vc === G.WATER ? 255 : 0; solid.data[k + 2] = vc === G.VEG ? 255 : 0;
     solid.data[k + 3] = roads.under[i];
   }
@@ -826,6 +869,7 @@ export function createGroundGpu({ container, game, style, getRenderer }) {
     if (mesh) mesh.shader.resources.uIce = iceTex.source;
     dirty = [];
     uniforms.uMap.value.set([G.W, G.H]);
+    uniforms.uTracksOnly.value = game.world?.tracksOnly ? 1 : 0;
     setColors(state.pal, state.bases);
     setLook(state.look);
     if (mesh) mesh.shader.resources.uRoad = roadTex.source;

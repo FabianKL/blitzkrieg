@@ -2,7 +2,17 @@
 // vervagen, planten en gebouwen wegschieten, ijs en dooi, en de veranderingen door het weer en
 // de gevaren (artillerie, brand, puin, de brug).
 import { FELL, INDESTRUCTIBLE, ROW, T, TRACK_ERASER, BUILDING as BUILDING_CFG } from './config.js';
-import { growBox, BASE_H, BASE_W, BUILDING, CLASS, CLASSES, DIRT, DOOR_CLEAR, EMPTY, H, ICE_B, ICE_BH, ICE_BW, MASKS, TICK_RATE, TRACK_ONE, VEG, W, WATER, inBounds, isIce, mulberry32, reachable, trackStage } from './world.js';
+import { growBox, BASE_H, BASE_W, BUILDING, CLASS, CLASSES, DIRT, DOOR_CLEAR, EMPTY, H, ICE_B, ICE_BH, ICE_BW, MASKS, TICK_RATE, TRACK_AXES, TRACK_ONE, VEG, W, WATER, dirAxis, inBounds, isIce, mulberry32, reachable, trackMax, trackStage } from './world.js';
+
+// Helpers voor het duale spoorsysteem: tracksOnly-maps hebben 4 assen, tunnelmaps één track.
+function clearTrack(w, i) {
+  if (w.trackAxes) { for (let a = 0; a < TRACK_AXES; a++) w.trackAxes[a][i] = 0; }
+  if (w.track) w.track[i] = 0;
+}
+function setTrackAll(w, i, val) {
+  if (w.trackAxes) { for (let a = 0; a < TRACK_AXES; a++) w.trackAxes[a][i] = val; }
+  if (w.track) w.track[i] = val;
+}
 
 // Een kogel raakt (x, y). Is dat een plant of gebouw, dan één treffer minder. Bij 0:
 // - een plant wordt een permanent gat (tunnel) in zijn ondergrond, scar = 1 (stronk, takken);
@@ -20,7 +30,7 @@ export function hitObstacle(w, x, y, onFell) {
     w.veg[c] = 0;
     w.map[c] = EMPTY;
     w.scar[c] = SCAR_PLANT;
-    w.track[c] = CLASSES[w.terrain[c]].track;
+    setTrackAll(w, c, CLASSES[w.terrain[c]].track);
     if (onFell) onFell(c % W, (c / W) | 0);
   };
   if (kind === VEG) { // doorgang voor een tank: ook de begroeiing rond de inslag
@@ -158,16 +168,24 @@ export function pickThawPools(w, bases, cfg, rnd = Math.random) {
 export const FADE_CHECK = TICK_RATE; // één keer per seconde
 
 // Cellen onder een tank krijgen een vers spoor (ook moeras, dat geen tunnel krijgt).
+// Op tracksOnly-maps wordt het spoor per as opgeslagen (4 assen, richting-bewust).
 // onChange(x, y): de cel ziet er anders uit.
 export function touchTank(w, x, y, dir, onChange) {
+  const axis = dirAxis(dir);
   for (const c of MASKS[dir]) {
     const i = (y + c.y) * W + x + c.x;
     const v = w.map[i];
     const cls = CLASSES[w.terrain[i]];
-    if (v !== EMPTY && !(v === DIRT && cls.noTunnel)) continue;
-    const old = w.track[i];
-    w.track[i] = cls.track;
-    if (onChange && trackStage(old) !== trackStage(cls.track)) onChange(x + c.x, y + c.y);
+    if (v !== EMPTY && !(v === DIRT && (cls.noTunnel || w.tracksOnly))) continue;
+    if (w.trackAxes) {
+      const old = w.trackAxes[axis][i];
+      w.trackAxes[axis][i] = cls.track;
+      if (onChange && trackStage(old) !== trackStage(cls.track)) onChange(x + c.x, y + c.y);
+    } else {
+      const old = w.track[i];
+      w.track[i] = cls.track;
+      if (onChange && trackStage(old) !== trackStage(cls.track)) onChange(x + c.x, y + c.y);
+    }
   }
 }
 
@@ -179,24 +197,45 @@ export function touchTank(w, x, y, dir, onChange) {
 // onFill(x, y): tunnel is dichtgelopen. onStage(x, y): spoor ziet er een stap vager uit.
 export function fadeStep(w, tick, erasing, onFill, onStage, ground) {
   if (tick % FADE_CHECK !== 0) return;
-  const { map, terrain, track, scar } = w;
+  const { map, terrain, scar } = w;
   const mask = erasing === 'nearWater' ? nearWaterMask(w) : null;
   const drift = typeof erasing === 'number' && erasing > 0;
   const driftFade = drift ? CLASSES.map((c) => Math.ceil(TRACK_ONE * erasing * (ground?.[c.name] ?? 1))) : null;
-  for (let i = 0; i < track.length; i++) {
-    const v = track[i];
-    if (!v || scar[i]) continue;
-    const cls = CLASSES[terrain[i]], df = drift ? driftFade[terrain[i]] : 0;
-    const wipe = !drift && erasing && cls.erasable && (!mask || mask[i]);
-    const fade = df ? Math.max(cls.fade, df) : wipe ? cls.fade * TRACK_ERASER.fadeFactor : cls.fade;
-    const min = df || wipe ? 0 : cls.min;
-    const nv = Math.max(Math.min(v, min), v - fade);
-    if (nv === v) continue;
-    track[i] = nv;
-    if (nv === 0 && map[i] === EMPTY) {
-      map[i] = DIRT;
-      if (onFill) onFill(i % W, (i / W) | 0);
-    } else if (onStage && trackStage(nv) !== trackStage(v)) onStage(i % W, (i / W) | 0);
+  const N = map.length;
+  if (w.trackAxes) {
+    // tracksOnly: vervagen per as
+    for (let a = 0; a < TRACK_AXES; a++) {
+      const arr = w.trackAxes[a];
+      for (let i = 0; i < N; i++) {
+        const v = arr[i];
+        if (!v || scar[i]) continue;
+        const cls = CLASSES[terrain[i]], df = drift ? driftFade[terrain[i]] : 0;
+        const wipe = !drift && erasing && cls.erasable && (!mask || mask[i]);
+        const fade = df ? Math.max(cls.fade, df) : wipe ? cls.fade * TRACK_ERASER.fadeFactor : cls.fade;
+        const min = df || wipe ? 0 : cls.min;
+        const nv = Math.max(Math.min(v, min), v - fade);
+        if (nv === v) continue;
+        arr[i] = nv;
+        if (onStage && trackStage(nv) !== trackStage(v)) onStage(i % W, (i / W) | 0);
+      }
+    }
+  } else {
+    const { track } = w;
+    for (let i = 0; i < N; i++) {
+      const v = track[i];
+      if (!v || scar[i]) continue;
+      const cls = CLASSES[terrain[i]], df = drift ? driftFade[terrain[i]] : 0;
+      const wipe = !drift && erasing && cls.erasable && (!mask || mask[i]);
+      const fade = df ? Math.max(cls.fade, df) : wipe ? cls.fade * TRACK_ERASER.fadeFactor : cls.fade;
+      const min = df || wipe ? 0 : cls.min;
+      const nv = Math.max(Math.min(v, min), v - fade);
+      if (nv === v) continue;
+      track[i] = nv;
+      if (nv === 0 && map[i] === EMPTY) {
+        map[i] = DIRT;
+        if (onFill) onFill(i % W, (i / W) | 0);
+      } else if (onStage && trackStage(nv) !== trackStage(v)) onStage(i % W, (i / W) | 0);
+    }
   }
 }
 
@@ -255,7 +294,7 @@ export function collapseRubble(w, [x0, y0, x1, y1], onChange) {
     for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
       const i = y * W + x;
       if (w.map[i] !== DIRT && w.map[i] !== EMPTY) continue;
-      w.map[i] = DIRT; w.terrain[i] = CLASS.soft ?? w.terrain[i]; w.scar[i] = SCAR_RUBBLE; w.track[i] = 0;
+      w.map[i] = DIRT; w.terrain[i] = CLASS.soft ?? w.terrain[i]; w.scar[i] = SCAR_RUBBLE; clearTrack(w, i);
       if (onChange) onChange(x, y);
     }
   }
@@ -301,7 +340,7 @@ export function setBridge(w, cells, blown, onChange) {
 //     fase extra.stage tot stage/stages van de vallei vanaf links: normal wordt marsh, marsh wordt
 //     water, behalve wegen en vlak bij de bases (extra.bases). Sporen daar verdwijnen.
 export function applyTerrainChange(w, change, extra = {}, onChange) {
-  const changed = (i) => { w.track[i] = 0; if (onChange) onChange(i % W, (i / W) | 0); };
+  const changed = (i) => { clearTrack(w, i); if (onChange) onChange(i % W, (i / W) | 0); };
   if (change.type === 'thaw') thaw(w, extra.pools || [], onChange);
   else if (change.type === 'inundate') {
     const nearBase = (x, y) => (extra.bases || []).some((b) => Math.abs(x - b.x) < BASE_W / 2 + 3 * T + 2 && Math.abs(y - b.y) < BASE_H / 2 + DOOR_CLEAR + 2);
@@ -325,8 +364,8 @@ export function applyTerrainChange(w, change, extra = {}, onChange) {
     for (let i = 0; i < w.map.length; i++) {
       if (!from.has(w.terrain[i]) || (w.map[i] !== DIRT && w.map[i] !== EMPTY && w.map[i] !== VEG)) continue;
       w.terrain[i] = to;
-      if (!change.keepTracks && !w.scar[i] && w.map[i] === EMPTY) { w.map[i] = DIRT; w.track[i] = 0; }
-      if (CLASSES[to].noTunnel && w.map[i] === EMPTY && !w.scar[i]) { w.map[i] = DIRT; w.track[i] = 0; }
+      if (!change.keepTracks && !w.scar[i] && w.map[i] === EMPTY) { w.map[i] = DIRT; clearTrack(w, i); }
+      if (CLASSES[to].noTunnel && w.map[i] === EMPTY && !w.scar[i]) { w.map[i] = DIRT; clearTrack(w, i); }
       if (onChange) onChange(i % W, (i / W) | 0);
     }
   }
@@ -343,6 +382,7 @@ export function terrainChangeExtra(w, change, bases, stage = 1) {
 // server en clients komen altijd op dezelfde kaart uit.
 // Een verse tunnel krijgt het beginspoor van zijn klasse.
 function dig(w, x, y, onDig) {
+  if (w.tracksOnly) return; // tracksOnly: geen tunnels graven
   if (!inBounds(x, y)) return;
   const i = y * W + x;
   if (w.map[i] !== DIRT) return;
@@ -354,6 +394,7 @@ function dig(w, x, y, onDig) {
 }
 
 export function digTank(w, x, y, dir, onDig) {
+  if (w.tracksOnly) return; // tracksOnly: geen tunnels graven
   for (const c of MASKS[dir]) dig(w, x + c.x, y + c.y, onDig);
 }
 

@@ -1,7 +1,7 @@
 // 1943 · Zitadelle — Koersk. Velden: zie maps/index.js.
 
 export default { // §10.5
-  name: 'Koersk 1943', style: 'zomer', header: 'ZITADELLE — KOERSK · JULI 1943',
+  name: 'Koersk 1943', style: 'zomer', header: 'ZITADELLE — KOERSK · JULI 1943', tracksOnly: true,
   tanks: { A: 't34', B: 'panther' },
   desc: {
     setting: 'Juli 1943. Operatie Zitadelle: de grootste tankslag uit de geschiedenis op de Russische steppe bij Koersk.',

@@ -1,7 +1,7 @@
 // 1941 · Barbarossa — Russische vlakte. Velden: zie maps/index.js.
 
 export default { // §10.2
-  name: 'Russische vlakte 1941', style: 'zomer', header: 'BARBAROSSA — RUSSISCHE VLAKTE · ZOMER 1941',
+  name: 'Russische vlakte 1941', style: 'zomer', header: 'BARBAROSSA — RUSSISCHE VLAKTE · ZOMER 1941', tracksOnly: true,
   tanks: { A: 't34', B: 'panther' },
   desc: {
     setting: 'Zomer 1941. Operatie Barbarossa: de Duitse Wehrmacht valt de Sovjet-Unie binnen over de eindeloze Russische vlakte.',

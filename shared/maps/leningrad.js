@@ -2,7 +2,7 @@
 import { storm } from './common.js';
 
 export default { // §10.4
-  name: 'Leningrad 1942', style: 'winter', header: 'BELEG VAN LENINGRAD — LENINGRAD · WINTER 1942',
+  name: 'Leningrad 1942', style: 'winter', header: 'BELEG VAN LENINGRAD — LENINGRAD · WINTER 1942', tracksOnly: true,
   tanks: { A: 't34', B: 'panther' },
   desc: {
     setting: 'Winter 1942. De Sovjet-Unie probeert het beleg van Leningrad te doorbreken over het ijs van de bevroren Neva.',

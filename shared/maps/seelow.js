@@ -1,7 +1,7 @@
 // 1945 · Seelower Hoogten — Oder-front. Velden: zie maps/index.js.
 
 export default { // §10.9
-  name: 'Oder-front 1945', style: 'zomer', header: 'SEELOWER HOOGTEN — ODER-FRONT · APRIL 1945',
+  name: 'Oder-front 1945', style: 'zomer', header: 'SEELOWER HOOGTEN — ODER-FRONT · APRIL 1945', tracksOnly: true,
   tanks: { A: 't34', B: 'panther' },
   desc: {
     setting: 'April 1945. De slag om de Seelower Hoogten: het Rode Leger bestormt de laatste verdedigingslinie voor Berlijn.',

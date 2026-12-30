@@ -282,7 +282,7 @@ export function startWorld(style, game) {
   let shake = 0;
   function onEvent(e) {
     // Kraters zijn altijd zichtbaar (CLAUDE.md): markeer de cellen als gezien
-    if (seenDug) {
+    if (seenDug || seenAxes) {
       if ((e.t === 'x' || e.t === 'k' || e.t === 'm') && e.r) {
         markSeenBox([e.x - e.r, e.y - e.r, e.x + e.r, e.y + e.r]);
       }
@@ -345,7 +345,7 @@ export function startWorld(style, game) {
       if (e.fell) { plantFelled(fields, game.map, gpu, e.box); buildObjects(e.box); objectView.rebuild(e.box); } // bomen weg
       if (e.cr) { // salvo-krater: terrein bijwerken en als gezien markeren
         gpu.markRect(e.x - e.r, e.y - e.r, e.x + e.r, e.y + e.r);
-        if (seenDug) markSeenBox([e.x - e.r, e.y - e.r, e.x + e.r, e.y + e.r]);
+        if (seenDug || seenAxes) markSeenBox([e.x - e.r, e.y - e.r, e.x + e.r, e.y + e.r]);
       }
       objectView.addCrater(e.x, e.y, e.r); shake = Math.max(shake, 0.15);
     }
@@ -380,24 +380,38 @@ export function startWorld(style, game) {
   const setOverlay = createOverlay($('overlay'));
   // Geziene tunnels en sporen: alleen wat de speler ooit heeft gezien, verschijnt op de grond.
   // seenDug[i] = 1 als cel i als tunnel gezien is; seenTrack[i] = laatst geziene spoorwaarde.
-  // game.seen verwijst naar dezelfde arrays zodat ground-gpu.js ze kan lezen.
-  let seenDug = null, seenTrack = null;
+  // Op tracksOnly-maps: seenAxes[4] per as (geen tunnels). game.seen verwijst naar dezelfde
+  // arrays zodat ground-gpu.js ze kan lezen.
+  let seenDug = null, seenTrack = null, seenAxes = null;
   function initSeen() {
     const n = G.W * G.H;
-    seenDug = new Uint8Array(n);
-    seenTrack = new Uint16Array(n);
-    game.seen = { dug: seenDug, track: seenTrack };
+    if (game.world?.tracksOnly) {
+      seenDug = null;
+      seenTrack = null;
+      seenAxes = [new Uint16Array(n), new Uint16Array(n), new Uint16Array(n), new Uint16Array(n)];
+      game.seen = { dug: null, track: null, trackAxes: seenAxes };
+    } else {
+      seenDug = new Uint8Array(n);
+      seenTrack = new Uint16Array(n);
+      seenAxes = null;
+      game.seen = { dug: seenDug, track: seenTrack };
+    }
   }
   // Kraters en omgevallen bomen altijd als gezien markeren (ze horen bij zichtbare/hoorbare events)
   function markSeenBox(box) {
-    if (!seenDug) return;
+    if (!seenDug && !seenAxes) return;
     const [x0, y0, x1, y1] = box;
     let any = false;
     for (let y = Math.max(0, y0); y <= Math.min(G.H - 1, y1); y++) {
       for (let x = Math.max(0, x0); x <= Math.min(G.W - 1, x1); x++) {
         const i = y * G.W + x;
-        if (game.map[i] === G.EMPTY && !seenDug[i]) { seenDug[i] = 1; any = true; }
-        seenTrack[i] = game.track[i];
+        if (seenDug) {
+          if (game.map[i] === G.EMPTY && !seenDug[i]) { seenDug[i] = 1; any = true; }
+          seenTrack[i] = game.track[i];
+        }
+        if (seenAxes && game.world.trackAxes) {
+          for (let a = 0; a < 4; a++) seenAxes[a][i] = game.world.trackAxes[a][i];
+        }
       }
     }
     if (any) gpu.markRect(Math.max(0, x0), Math.max(0, y0), Math.min(G.W - 1, x1), Math.min(G.H - 1, y1));
@@ -456,12 +470,17 @@ export function startWorld(style, game) {
     onMap(map) { mapReady = false; loadMap(map); mapReady = true; },
     onDig: (x, y) => {
       // Tunnels en sporen bij je eigen tank meteen als gezien markeren (geen frame vertraging)
-      if (seenDug && G.inBounds(x, y)) {
+      if ((seenDug || seenAxes) && G.inBounds(x, y)) {
         const me = game.tanks.get(game.me);
         if (me && me.a && (x - me.x) ** 2 + (y - me.y) ** 2 < (G.TANK_R * 3) ** 2) {
           const i = y * G.W + x;
-          if (game.map[i] === G.EMPTY) seenDug[i] = 1;
-          seenTrack[i] = game.track[i];
+          if (seenDug) {
+            if (game.map[i] === G.EMPTY) seenDug[i] = 1;
+            seenTrack[i] = game.track[i];
+          }
+          if (seenAxes && game.world.trackAxes) {
+            for (let a = 0; a < 4; a++) seenAxes[a][i] = game.world.trackAxes[a][i];
+          }
         }
       }
       side.paintMini(x, y); mapVersion++;
@@ -1184,7 +1203,7 @@ export function startWorld(style, game) {
         }
       }
       // Geziene tunnels en sporen bijwerken: zichtbare cellen onthouden
-      if (seenDug) {
+      if (seenDug || seenAxes) {
         for (let j = 0; j < gh; j++) {
           for (let i = 0; i < gw; i++) {
             if (!visible[j * gw + i]) continue;
@@ -1194,8 +1213,17 @@ export function startWorld(style, game) {
                 if (!G.inBounds(cx, cy)) continue;
                 const ci = cy * G.W + cx;
                 let dirty = false;
-                if (game.map[ci] === G.EMPTY && !seenDug[ci]) { seenDug[ci] = 1; dirty = true; }
-                if (game.track[ci] !== seenTrack[ci]) { seenTrack[ci] = game.track[ci]; dirty = true; }
+                if (seenDug) {
+                  if (game.map[ci] === G.EMPTY && !seenDug[ci]) { seenDug[ci] = 1; dirty = true; }
+                  if (game.track[ci] !== seenTrack[ci]) { seenTrack[ci] = game.track[ci]; dirty = true; }
+                }
+                if (seenAxes && game.world.trackAxes) {
+                  for (let a = 0; a < 4; a++) {
+                    if (game.world.trackAxes[a][ci] !== seenAxes[a][ci]) {
+                      seenAxes[a][ci] = game.world.trackAxes[a][ci]; dirty = true;
+                    }
+                  }
+                }
                 if (dirty) gpu.markCell(cx, cy);
               }
             }

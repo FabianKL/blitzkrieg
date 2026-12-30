@@ -1,7 +1,7 @@
 // 1940 · Fall Gelb — Grebbeberg. Velden: zie maps/index.js.
 
 export default { // §10.1
-  name: 'Grebbeberg 1940', style: 'zomer', header: 'FALL GELB — GREBBEBERG · MEI 1940',
+  name: 'Grebbeberg 1940', style: 'zomer', header: 'FALL GELB — GREBBEBERG · MEI 1940', tracksOnly: true,
   tanks: { A: 'landsverk', B: 'panther' },
   desc: {
     setting: 'Mei 1940. De Duitse invasie van Nederland begint. Bij de Grebbeberg verdedigt het Nederlandse leger de Grebbelinie tegen een overmacht.',

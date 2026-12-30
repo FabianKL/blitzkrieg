@@ -1,7 +1,7 @@
 // 1944 · Overlord — Carentan. Velden: zie maps/index.js.
 
 export default { // §10.6
-  name: 'Carentan 1944', style: 'zomer', header: 'OVERLORD — CARENTAN · JUNI 1944',
+  name: 'Carentan 1944', style: 'zomer', header: 'OVERLORD — CARENTAN · JUNI 1944', tracksOnly: true,
   tanks: { A: 'sherman', B: 'panther' },
   desc: {
     setting: 'Juni 1944. D-Day: na de landing in Normandië vechten de geallieerden om het strategische stadje Carentan.',

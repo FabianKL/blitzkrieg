@@ -436,6 +436,8 @@ export const BRIDGE = { color: '#8e8c88' };
 
 // Rijden door een bestaande tunnel: altijd zo snel en zo zuinig, ongeacht het terrein
 export const TUNNEL = { speed: 1.0, fuel: 1 };
+// Rijden over een platgereden pad (tracksOnly-maps): snelheidsbonus schaalt met spoorsterkte
+export const TRACK_BONUS = { speed: 0.9, fuel: 1 };
 
 // Terreinklassen. Per klasse:
 //   speed     rijsnelheid bij graven door ongegraven terrein (× maximale tanksnelheid)

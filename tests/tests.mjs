@@ -647,7 +647,7 @@ export const tests = [
     async run(port) {
       const a = await connectBot(port, 'barbarossa');
       const b = await connectBot(port, 'barbarossa');
-      await drive(b, 0, 1, 1500); // B graaft een stukje, zodat er tunnels liggen
+      await drive(b, 0, 1, 1500); // B graaft een stukje (tunnels) of laat sporen achter (tracksOnly)
       check(await fightUntilKill(a, b), 'ronde 1: A kon B niet vernietigen');
       await waitFor(() => a.events.some((e) => e.t === 'r'), 2000);
       const r = a.events.find((e) => e.t === 'r');
@@ -664,7 +664,11 @@ export const tests = [
       check(a.me.c === 1 && a.state.tanks.get(b.state.me).c === 0, `score A ${a.me.c}, B ${a.state.tanks.get(b.state.me).c}`);
       // sporen vervagen vanzelf (per klasse), maar de kaart wordt niet opnieuw gestuurd
       const n2 = a.events.find((e) => e.t === 'n' && e.n === 2);
-      check(n2 && n2.m0 === undefined && countEmpty(a.state.map) >= tunnels / 3, `tunnels van ronde 1 zijn weg (${countEmpty(a.state.map)} van ${tunnels})`);
+      if (tunnels > 0) {
+        check(n2 && n2.m0 === undefined && countEmpty(a.state.map) >= tunnels / 3, `tunnels van ronde 1 zijn weg (${countEmpty(a.state.map)} van ${tunnels})`);
+      } else {
+        check(n2 && n2.m0 === undefined, 'ronde-event ontbreekt of kaart opnieuw gestuurd');
+      }
       check(mapDiff(a.state.map, b.state.map) === 0, 'kaart van A en B verschillen in ronde 2');
       // tweede kill: A heeft 2 rondes = gewonnen (testserver: roundsToWin 2)
       check(await fightUntilKill(a, b), 'ronde 2: A kon B niet vernietigen');
@@ -675,9 +679,11 @@ export const tests = [
       await waitFor(() => a.state.game.phase === 'play' && a.state.game.round === 1, 12000);
       await sleep(300);
       check(a.state.game.round === 1 && a.me.c === 0, `nieuw spel: ronde ${a.state.game.round}, score ${a.me.c}`);
-      check(countEmpty(a.state.map) < tunnels, 'nieuw spel heeft de tunnels van het oude');
+      if (tunnels > 0) {
+        check(countEmpty(a.state.map) < tunnels, 'nieuw spel heeft de tunnels van het oude');
+      }
       for (const x of [a, b]) x.close();
-      return `ronde 1 → 2 met tunnels, spel gewonnen na 2 rondes, daarna ronde 1 op een verse kaart`;
+      return `ronde 1 → 2 ${tunnels > 0 ? 'met tunnels' : '(tracksOnly, geen tunnels)'}, spel gewonnen na 2 rondes, daarna ronde 1 op een verse kaart`;
     },
   },
   {
@@ -1005,10 +1011,16 @@ export const tests = [
       check(await waitFor(same, 3000, 5), `kaart/sporen verschillen: ${mapDiff(a.state.map, c.state.map)} cellen, ${mapDiff(a.state.track, c.state.track)} sporen`);
       check(mapDiff(a.state.terrain, c.state.terrain) === 0, 'terreinlaag verschilt');
       check(c.ws.extensions.includes('permessage-deflate'), 'instapbericht niet gecomprimeerd (permessage-deflate staat uit)');
-      const dug = countEmpty(a.state.map);
-      check(dug > 100, `te weinig gegraven (${dug})`);
+      if (a.state.world?.tracksOnly) {
+        // tracksOnly: geen tunnels, maar wel sporen (trackAxes gelijk)
+        const hasTrack = a.state.world.trackAxes?.some((arr) => arr.some((v) => v > 0));
+        check(hasTrack, 'geen sporen achtergelaten op tracksOnly-map');
+      } else {
+        const dug = countEmpty(a.state.map);
+        check(dug > 100, `te weinig gegraven (${dug})`);
+      }
       a.close(); c.close();
-      return `${dug} tunnelcellen, sporen cel voor cel gelijk`;
+      return `sporen/tunnels cel voor cel gelijk`;
     },
   },
   {

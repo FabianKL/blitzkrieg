@@ -5,7 +5,7 @@
 import {
   W, H, EMPTY as EMPTY_CELL, DIRT, ROCK, WATER, VEG, BUILDING, WALL, BASE, CLASS, CLASSES, BUILDING_HP, BASE_W, BASE_H,
   BASE_W_CELLS, BASE_H_CELLS, DOOR_CLEAR, DOOR_HALF, ICE_BW, ICE_BH, MAX_PLAYERS, sizeDims, inBounds, mulberry32, makeNoise,
-  indexVeg, reachable, edgeBand,
+  indexVeg, reachable, edgeBand, createTrackAxes,
 } from './world.js';
 import { applyTerrainChange } from './terrain.js';
 import { T, VEGETATION, MAP_SIZES, VIEW_CELLS, BUILDINGS } from './config.js';
@@ -802,9 +802,11 @@ function tryMap(seed, rules, players) {
     }
   }
 
+  const tracksOnly = !!rules.tracksOnly;
   const w = {
     map, terrain, track: new Uint16Array(N), veg, vegHp: Uint8Array.from(vegHp), scar: new Uint8Array(N),
-    ice: new Uint8Array(ICE_BW * ICE_BH),
+    ice: new Uint8Array(ICE_BW * ICE_BH), tracksOnly,
+    ...(tracksOnly ? { trackAxes: createTrackAxes(N) } : {}),
   };
   indexVeg(w);
   const result = {

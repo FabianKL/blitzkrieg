@@ -112,8 +112,11 @@ export function applyInit(state, msg, hooks = {}, now = 0) {
   state.map = decode(msg.map);
   state.terrain = decode(msg.terrain);
   state.track = decode16(msg.track);
+  const tracksOnly = !!msg.tracksOnly;
   state.world = {
-    map: state.map, terrain: state.terrain, track: state.track,
+    map: state.map, terrain: state.terrain, track: state.track, tracksOnly,
+    ...(tracksOnly && msg.trackAxes ? { trackAxes: msg.trackAxes.map(a => decode16(a)) }
+      : tracksOnly ? { trackAxes: G.createTrackAxes(n) } : {}),
     veg: decode16(msg.veg), vegHp: Uint8Array.from(msg.vh), scar: decode(msg.scar),
     ice: msg.ice ? G.rleDecode(G.fromBase64(msg.ice), G.ICE_BW * G.ICE_BH) : new Uint8Array(G.ICE_BW * G.ICE_BH),
     rows: msg.rows || null,
@@ -479,4 +482,11 @@ export function eraserInfo(state) {
 export function trackMix(state, i) {
   if (!state.track) return 0;
   return G.trackStage(state.track[i]) / (G.TRACK_STAGES - 1);
+}
+// Per-as spoorsterkte voor tracksOnly-maps (0..1 per as)
+export function trackAxesMix(state, i) {
+  const a = state.world?.trackAxes;
+  if (!a) return [0, 0, 0, 0];
+  const s = G.TRACK_STAGES - 1;
+  return [G.trackStage(a[0][i]) / s, G.trackStage(a[1][i]) / s, G.trackStage(a[2][i]) / s, G.trackStage(a[3][i]) / s];
 }

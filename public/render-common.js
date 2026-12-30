@@ -1,9 +1,9 @@
 // Gedeeld door de weergave (world-view.js en de stijlen): hulpjes voor kleur en ruis, velden,
 // tegelcanvassen voor de getekende objecten, camera, gedeelde tekeningen en schermmeldingen.
 import * as G from '/shared/game.js';
-import { trackMix, eraserInfo } from '/shared/client-sim.js';
+import { trackMix, trackAxesMix, eraserInfo } from '/shared/client-sim.js';
 
-export { trackMix, eraserInfo };
+export { trackMix, trackAxesMix, eraserInfo };
 
 // ---------- Kleuren en ruis ----------
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

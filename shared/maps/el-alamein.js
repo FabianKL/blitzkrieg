@@ -1,7 +1,7 @@
 // 1942 · Lightfoot — El Alamein. Velden: zie maps/index.js.
 
 export default { // §10.3
-  name: 'El Alamein 1942', style: 'woestijn', header: 'LIGHTFOOT — EL ALAMEIN · OKTOBER 1942',
+  name: 'El Alamein 1942', style: 'woestijn', header: 'LIGHTFOOT — EL ALAMEIN · OKTOBER 1942', tracksOnly: true,
   tanks: { A: 'comet', B: 'panther' },
   desc: {
     setting: 'Oktober 1942. Operatie Lightfoot: Montgomery doorbreekt Rommels stellingen bij El Alamein in de Noord-Afrikaanse woestijn.',

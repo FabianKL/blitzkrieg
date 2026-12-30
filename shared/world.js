@@ -1,7 +1,7 @@
 // De wereld waar alle regels mee rekenen: kaartmaat, celtypes, terreinklassen, de tankvorm en
 // deterministisch toeval. Geen spelregels; die staan in terrain.js en movement.js.
 // Draait identiek op de server en in de browser.
-import { BULLETS, DEFAULT_SIZE, DISPLAY, EDGE, GAME, ICE, MAP_SIZES, MINES, NET, T, TANK, TERRAIN, TRACK_ERASER, TUNNEL, VISION, BUILDING as BUILDING_CFG } from './config.js';
+import { BULLETS, DEFAULT_SIZE, DISPLAY, EDGE, GAME, ICE, MAP_SIZES, MINES, NET, T, TANK, TERRAIN, TRACK_BONUS, TRACK_ERASER, TUNNEL, VISION, BUILDING as BUILDING_CFG } from './config.js';
 
 // ---------- Kaartmaat ----------
 // W en H zijn de maat van de kaart waar nu mee gerekend wordt. Ze veranderen met setMapSize:
@@ -101,7 +101,30 @@ export const CLASSES = CLASS_NAMES.map((name) => {
   };
 });
 export const TUNNEL_COST = { speed: Math.round(TUNNEL.speed * SPEED_ONE), fuel: TUNNEL.fuel };
+export const TRACK_BONUS_COST = { speed: Math.round(TRACK_BONUS.speed * SPEED_ONE), fuel: TRACK_BONUS.fuel };
 export const trackStage = (v) => v >> STAGE_SHIFT;
+
+// Vier assen voor richtingsbewuste sporen (tracksOnly-maps):
+// as 0 = N–Z (dir 0,4), as 1 = NO–ZW (dir 1,5), as 2 = O–W (dir 2,6), as 3 = NW–ZO (dir 3,7)
+export const TRACK_AXES = 4;
+export const dirAxis = (dir) => dir & 3; // dir % 4
+
+// Maak de trackAxes-arrays aan voor een tracksOnly-wereld
+export function createTrackAxes(n) {
+  return [new Uint16Array(n), new Uint16Array(n), new Uint16Array(n), new Uint16Array(n)];
+}
+// Hoogste aswaarde op cel i (voor snelheidsberekening)
+export function trackMax(w, i) {
+  if (!w.trackAxes) return w.track[i];
+  const a = w.trackAxes;
+  return Math.max(a[0][i], a[1][i], a[2][i], a[3][i]);
+}
+// Heeft cel i een spoor op minstens één as?
+export function trackAny(w, i) {
+  if (!w.trackAxes) return w.track[i] > 0;
+  const a = w.trackAxes;
+  return a[0][i] > 0 || a[1][i] > 0 || a[2][i] > 0 || a[3][i] > 0;
+}
 
 // Per-map overschrijvingen van terreinklassen (bv. El Alamein: rotsige grond zonder sporen/tunnels).
 // Bewaart de oorspronkelijke waarden zodat een volgende kaart weer schoon begint.

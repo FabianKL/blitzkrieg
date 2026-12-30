@@ -259,6 +259,10 @@ function loadFixedMap(mapId) {
     map: G.rleDecode(G.fromBase64(raw.map), N),
     terrain: G.rleDecode(G.fromBase64(raw.terrain), N),
     track: G.rleDecode16(G.fromBase64(raw.track), N),
+    tracksOnly: !!raw.tracksOnly,
+    ...(raw.tracksOnly && raw.trackAxes ? {
+      trackAxes: raw.trackAxes.map(a => G.rleDecode16(G.fromBase64(a), N)),
+    } : raw.tracksOnly ? { trackAxes: G.createTrackAxes(N) } : {}),
     veg: G.rleDecode16(G.fromBase64(raw.veg), N),
     vegHp: Uint8Array.from(raw.vegHp),
     scar: G.rleDecode(G.fromBase64(raw.scar), N),
@@ -582,6 +586,10 @@ function sendInit(room, t) {
     bullets: room.bullets.map((b) => ({ id: b.id, x: b.x, y: b.y, d: b.d, i: b.owner })),
     terrain: G.toBase64(G.rleEncode(room.world.terrain)),
     track: G.toBase64(G.rleEncode16(room.world.track)), // exacte sporen, daarna rekent de client zelf mee
+    ...(room.world.tracksOnly ? {
+      tracksOnly: true,
+      trackAxes: room.world.trackAxes.map(a => G.toBase64(G.rleEncode16(a))),
+    } : {}),
     veg: G.toBase64(G.rleEncode16(room.world.veg)), // welke plant waar staat
     vh: [...room.world.vegHp], // treffers die elke plant nog kan hebben
     scar: G.toBase64(G.rleEncode(room.world.scar)), // gaten van weggeschoten planten

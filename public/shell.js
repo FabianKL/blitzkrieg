@@ -54,7 +54,7 @@ for (const m of G.MAP_MENU) {
   item.dataset.id = m.id;
   item.innerHTML = `<span class="si">${icon}</span><span class="yr">${m.year}</span><span class="mn">${m.name}</span>`;
   if (built) item.addEventListener('click', () => { sendConfig(m.id); });
-  $(m.cat === 'tunneler' ? 'lobby-map-list-tunneler' : 'lobby-map-list').append(item);
+  $(m.cat === 'tunneler' ? 'lobby-map-list-klassiek' : 'lobby-map-list').append(item);
 }
 
 // Grootte-dropdown
@@ -446,7 +446,7 @@ function updatePlayers() {
 
 function syncLobbyControls(isHost) {
   // actieve kaart markeren
-  for (const list of [$('lobby-map-list-tunneler'), $('lobby-map-list')]) {
+  for (const list of [$('lobby-map-list-klassiek'), $('lobby-map-list')]) {
     for (const item of list.children) {
       item.classList.toggle('active', item.dataset.id === game.mapId);
     }

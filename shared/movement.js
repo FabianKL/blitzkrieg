@@ -1,7 +1,7 @@
 // Rijden, kogels en mijnen: de regels die server en browser elke tick gelijk uitrekenen. De browser
 // voorspelt er je eigen tank mee.
 import { ICE } from './config.js';
-import { BUILDING, BULLET_SPEED, CLASSES, DIRS, DIRT, MASKS, SPEED_ONE, TANK_R, TANK_WID, TUNNEL_COST, VEG, W, WATER, dirIndex, isSolid, playable, tankCovers } from './world.js';
+import { BUILDING, BULLET_SPEED, CLASSES, DIRS, DIRT, MASKS, SPEED_ONE, TANK_R, TANK_WID, TRACK_BONUS_COST, TRACK_ONE, TUNNEL_COST, VEG, W, WATER, dirIndex, isSolid, playable, tankCovers, trackMax } from './world.js';
 
 // Welke mijnen liggen onder de tankvorm op (x, y) in richting dir?
 export function minesUnder(mines, x, y, dir) {
@@ -143,19 +143,33 @@ export function probeFootprint(map, cx, cy, dir) {
 
 // Wat kost een stap naar (cx, cy)? null = geblokkeerd. Door een bestaande tunnel TUNNEL_COST;
 // moet er gegraven worden, dan telt de traagste klasse onder de nieuwe tankvorm.
+// Op tracksOnly-maps: sporen geven een snelheidsbonus die schaalt met de spoorsterkte.
 export function stepCost(w, cx, cy, dir) {
   let worst = null;
+  let bestTrack = 0;
   for (const c of MASKS[dir]) {
     const x = cx + c.x, y = cy + c.y;
     if (!playable(x, y)) return null;
-    const v = w.map[y * W + x];
+    const i = y * W + x;
+    const v = w.map[i];
     if (isSolid(v)) return null;
     if (v === DIRT) {
-      const cls = CLASSES[w.terrain[y * W + x]];
+      const cls = CLASSES[w.terrain[i]];
       if (!worst || cls.speed < worst.speed) worst = cls;
+      if (w.tracksOnly) {
+        const t = trackMax(w, i);
+        if (t > bestTrack) bestTrack = t;
+      }
     }
   }
-  return worst || TUNNEL_COST;
+  if (!worst) return TUNNEL_COST; // tunnelmodus: alle cellen EMPTY
+  if (w.tracksOnly && bestTrack > 0) {
+    // blend terreinsnelheid naar sporenbonus op basis van spoorsterkte
+    const f = bestTrack / TRACK_ONE; // 0..1
+    const speed = Math.round(worst.speed + (TRACK_BONUS_COST.speed - worst.speed) * f);
+    return { speed: Math.min(speed, SPEED_ONE), fuel: worst.fuel };
+  }
+  return worst;
 }
 
 // ---------- Kogels ----------

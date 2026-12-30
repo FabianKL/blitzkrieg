@@ -3,7 +3,7 @@
 // v = { game, style, at(x, y), paintRegion(g, sx, sy, n, after), en (per kaart anders) pal,
 // bases, bridgeMask, objects, cam } uit world-view.js.
 import * as G from '/shared/game.js';
-import { HUD, TUNNEL } from '/shared/config.js';
+import { HUD, TRACK_BONUS, TUNNEL } from '/shared/config.js';
 import { hash, rgb, R, REFILL_COLORS, paintRefillIcon } from '/render-common.js';
 import { loadManifest, has } from '/assets.js';
 
@@ -137,7 +137,11 @@ export function createSidePanel(v) {
       ['water', v.pal.hex.water, rules.water?.label || 'Water', 'geen doorgang'],
     ];
     for (const [kind, color, label, note] of extra) if (counts.get(kind)) rows.push({ kind, color, label, note });
-    rows.push({ kind: null, color: v.pal.hex.tunnel, label: 'Tunnel en spoor', note: pct(TUNNEL.speed) });
+    if (v.game.world?.tracksOnly) {
+      rows.push({ kind: null, color: v.pal.hex.tunnel, label: 'Sporen', note: pct(TRACK_BONUS.speed) });
+    } else {
+      rows.push({ kind: null, color: v.pal.hex.tunnel, label: 'Tunnel en spoor', note: pct(TUNNEL.speed) });
+    }
     // brandstof en munitie halen (zo staan ze op de minikaart: B en M)
     const scarce = rules.scarce?.type;
     if (scarce === 'fuelDepots' || scarce === 'airDrops') rows.push({ icon: 'fuel', label: scarce === 'airDrops' ? 'Dropping: brandstof' : 'Brandstofdepot', note: 'B op kaart en minikaart' });

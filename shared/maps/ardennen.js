@@ -2,7 +2,7 @@
 import { storm } from './common.js';
 
 export default { // §10.8
-  name: 'Ardennen 1944', style: 'winter', header: 'WACHT AM RHEIN — ARDENNEN · DECEMBER 1944',
+  name: 'Ardennen 1944', style: 'winter', header: 'WACHT AM RHEIN — ARDENNEN · DECEMBER 1944', tracksOnly: true,
   tanks: { A: 'sherman', B: 'panther' },
   desc: {
     setting: 'December 1944. Het Ardennenoffensief: de laatste grote Duitse aanval door de besneeuwde Belgische bossen rond Bastogne.',

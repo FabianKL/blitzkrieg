@@ -1,7 +1,7 @@
 // 1945 · Val van Berlijn — Berlijn. Velden: zie maps/index.js.
 
 export default { // §10.10
-  name: 'Berlijn 1945', style: 'zomer', hidden: true, header: 'VAL VAN BERLIJN — BERLIJN · APRIL 1945',
+  name: 'Berlijn 1945', style: 'zomer', hidden: true, header: 'VAL VAN BERLIJN — BERLIJN · APRIL 1945', tracksOnly: true,
   tanks: { A: 't34', B: 'panther' },
   desc: {
     setting: 'April 1945. De val van Berlijn: het Rode Leger vecht zich straat voor straat door de brandende hoofdstad van het Derde Rijk.',
